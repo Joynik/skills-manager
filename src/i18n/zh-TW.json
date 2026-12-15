@@ -571,7 +571,7 @@
   },
   "settings": {
     "customSkillDescriptions": "自訂技能描述",
-    "customSkillDescriptionsDesc": "在技能庫中顯示和編輯自訂技能描述。",
+    "customSkillDescriptionsDesc": "在技能庫中編輯自訂描述，並在技能庫、專案、代理程式檢視和命令面板中顯示。",
     "title": "設定",
     "supportedAgents": "支援的 Agent",
     "agentsSummary": "已偵測 {{detected}} 個，已啟用 {{enabled}} 個，自訂 {{custom}} 個",

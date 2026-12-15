@@ -31,6 +31,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { cn } from "../utils";
+import { useSkillDescriptions } from "../hooks/useSkillDescriptions";
 import { useApp } from "../context/AppContext";
 import { useSkillViewMode } from "../hooks/useSkillViewMode";
 import { useMultiSelect } from "../hooks/useMultiSelect";
@@ -157,7 +158,8 @@ export function MySkills() {
     viewedPreset,
     activePreset,
     tools,
-    managedSkills: skills,
+    managedSkills,
+    customDescriptions,
     refreshPresets,
     refreshManagedSkills,
     refreshTools,
@@ -209,19 +211,9 @@ export function MySkills() {
   const [tagInput, setTagInput] = useState("");
   const [noteEditSkillId, setNoteEditSkillId] = useState<string | null>(null);
   const [noteInput, setNoteInput] = useState("");
-  const [customDescriptions, setCustomDescriptions] = useState(false);
   const [descriptionSkill, setDescriptionSkill] = useState<ManagedSkill | null>(null);
 
-  useEffect(() => {
-    api.getSettings(api.CUSTOM_SKILL_DESCRIPTIONS_SETTING)
-      .then((value) => setCustomDescriptions(value === "true"))
-      .catch(() => {});
-  }, []);
-
-  const displayDescription = useCallback(
-    (skill: ManagedSkill) => (customDescriptions && skill.custom_description) || skill.description,
-    [customDescriptions],
-  );
+  const { skills } = useSkillDescriptions();
 
   const [presetSkillOrder, setPresetSkillOrder] = useState<string[]>([]);
 
@@ -345,7 +337,7 @@ export function MySkills() {
         skill.name,
         displayName,
         centralDirName(skill),
-        displayDescription(skill),
+        skill.description,
       ]);
       if (!matchesSearch) return false;
 
@@ -398,7 +390,7 @@ export function MySkills() {
       sourceOptions: candidates,
       preSelectionSourceGroups: groups,
     };
-  }, [skills, skillDisplayNames, normalizedQuery, displayDescription, channelFilters, tagFilters, sourceSelection, filterMode, viewedPreset, presetSkillOrder]);
+  }, [skills, skillDisplayNames, normalizedQuery, channelFilters, tagFilters, sourceSelection, filterMode, viewedPreset, presetSkillOrder]);
 
   // Without a source selection the groups from above already describe
   // `filtered`; only a narrowing selection forces a rebuild. That rebuild must
@@ -1244,7 +1236,7 @@ export function MySkills() {
           key: "description",
           label: t("mySkills.editDescription"),
           icon: <Pencil className="h-3.5 w-3.5" />,
-          onSelect: () => setDescriptionSkill(skill),
+          onSelect: () => setDescriptionSkill(managedSkills.find((item) => item.id === skill.id) ?? skill),
         }]
       : []),
     {
@@ -1698,7 +1690,7 @@ export function MySkills() {
 
                   <div className="px-3.5 pb-3">
                     <p className="text-[13px] leading-[18px] text-muted truncate">
-                      {displayDescription(skill) || "—"}
+                      {skill.description || "—"}
                     </p>
                     <SkillNoteEditor
                       note={skill.note ?? ""}
@@ -1855,7 +1847,7 @@ export function MySkills() {
                 </h3>
 
                 <p className="min-w-0 flex-1 truncate text-[13px] text-muted">
-                  {displayDescription(skill) || "—"}
+                  {skill.description || "—"}
                 </p>
 
                 <div className="flex shrink-0 items-center gap-1.5">

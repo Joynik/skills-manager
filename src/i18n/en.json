@@ -608,7 +608,7 @@
   },
   "settings": {
     "customSkillDescriptions": "Custom Skill Descriptions",
-    "customSkillDescriptionsDesc": "Show and edit custom skill descriptions in the Library.",
+    "customSkillDescriptionsDesc": "Edit descriptions in the Library and show them in the Library, projects, agent views, and command palette.",
     "title": "Settings",
     "supportedAgents": "Supported Agents",
     "agentsSummary": "{{detected}} detected, {{enabled}} enabled, {{custom}} custom",

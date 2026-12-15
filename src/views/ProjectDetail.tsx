@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useSkillDescriptions } from "../hooks/useSkillDescriptions";
 import { useApp } from "../context/AppContext";
 import { useSkillViewMode } from "../hooks/useSkillViewMode";
 import { useMultiSelect } from "../hooks/useMultiSelect";
@@ -125,7 +126,8 @@ export function ProjectDetail() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { label: revealLabel, reveal: revealProjectFolder } = useRevealProjectFolder();
-  const { projects, presets, managedSkills, refreshManagedSkills, refreshPresets, refreshProjects } = useApp();
+  const { projects, presets, refreshManagedSkills, refreshPresets, refreshProjects } = useApp();
+  const { skills: managedSkills, byId: descriptions } = useSkillDescriptions();
   const [skills, setSkills] = useState<ProjectSkill[]>([]);
   const [projectAgentTargets, setProjectAgentTargets] = useState<ProjectAgentTarget[]>([]);
   const [loading, setLoading] = useState(true);
@@ -272,12 +274,13 @@ export function ProjectDetail() {
     return Array.from(groups.values())
       .map((group) => ({
         ...group,
+        description: group.centerSkillIds.map((id) => descriptions.get(id)).find(Boolean) ?? group.description,
         variants: [...group.variants].sort((a, b) => a.agent_display_name.localeCompare(b.agent_display_name)),
         primaryVariant: [...group.variants].sort((a, b) => a.agent_display_name.localeCompare(b.agent_display_name))[0],
         status: getGroupStatus(group.variants),
       }))
       .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-  }, [skills]);
+  }, [skills, descriptions]);
 
   useEffect(() => {
     if (!detailSkill) return;

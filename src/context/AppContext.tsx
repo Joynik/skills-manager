@@ -15,6 +15,8 @@ interface AppState {
   viewedPreset: Preset | null;
   tools: ToolInfo[];
   managedSkills: ManagedSkill[];
+  customDescriptions: boolean | null;
+  setCustomDescriptions: (enabled: boolean) => void;
   projects: Project[];
   loading: boolean;
   appError: string | null;
@@ -60,6 +62,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const [tools, setTools] = useState<ToolInfo[]>([]);
   const [managedSkills, setManagedSkills] = useState<ManagedSkill[]>([]);
+  const [customDescriptions, setCustomDescriptions] = useState<boolean | null>(null);
+  useEffect(() => {
+    api.getSettings(api.CUSTOM_SKILL_DESCRIPTIONS_SETTING)
+      .then((value) => setCustomDescriptions(value === "true"))
+      .catch(() => setCustomDescriptions(false));
+  }, []);
+
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [appError, setAppError] = useState<string | null>(null);
@@ -454,6 +463,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         viewedPreset,
         tools,
         managedSkills,
+        customDescriptions,
+        setCustomDescriptions,
         projects,
         loading,
         appError,
