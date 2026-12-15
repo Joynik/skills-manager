@@ -22,7 +22,7 @@ const skills: ManagedSkill[] = ["alpha", "beta"].map((id) => ({
 }));
 const app = {
   viewedPreset: { id: "preset", name: "Test" }, activePreset: { id: "preset" },
-  managedSkills: skills, tools: [], projects: [], detailSkillId: null,
+  customDescriptions: false, managedSkills: skills, tools: [], projects: [], detailSkillId: null,
   openSkillDetailById: mocks.openDetail, closeSkillDetail: vi.fn(),
   refreshPresets: vi.fn(), refreshManagedSkills: vi.fn(), refreshTools: vi.fn(), refreshProjects: vi.fn(),
 };
@@ -99,8 +99,8 @@ describe.each(["grid", "list"] as const)("MySkills %s accessibility", (mode) => 
 
   it("creates, edits and removes custom descriptions from the skill menu", async () => {
     const skill = skills[0];
+    app.customDescriptions = true;
     mocks.invoke.mockImplementation(async (command: string, args?: { key?: string; description?: string | null }) => {
-      if (command === "get_settings" && args?.key === "custom_skill_descriptions") return "true";
       if (command === "get_settings" || command === "git_backup_status") return null;
       if (command === "set_custom_skill_description") {
         if (args?.description) skill.custom_description = args.description;
@@ -156,6 +156,7 @@ describe.each(["grid", "list"] as const)("MySkills %s accessibility", (mode) => 
       expect(descriptionFor("alpha")).toBe("alpha");
     } finally {
       delete skill.custom_description;
+      app.customDescriptions = false;
       app.managedSkills = skills;
     }
   });

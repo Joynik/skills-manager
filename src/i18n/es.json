@@ -564,7 +564,7 @@
   },
   "settings": {
     "customSkillDescriptions": "Descripciones personalizadas",
-    "customSkillDescriptionsDesc": "Muestra y edita descripciones personalizadas de habilidades en la biblioteca.",
+    "customSkillDescriptionsDesc": "Edita las descripciones en la biblioteca y muéstralas en la biblioteca, los proyectos, las vistas de agentes y la paleta de comandos.",
     "about": "Acerca de",
     "addAgent": "Añadir",
     "addCustomAgent": "Nuevo agente",

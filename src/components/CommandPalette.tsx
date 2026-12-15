@@ -11,6 +11,7 @@ import {
   Home,
   ArrowRight,
 } from "lucide-react";
+import { useSkillDescriptions } from "../hooks/useSkillDescriptions";
 import { useApp } from "../context/AppContext";
 import { getPresetIconOption } from "../lib/presetIcons";
 import { normalizeSkillSearch, skillSearchMatches } from "../lib/skillSearch";
@@ -32,13 +33,13 @@ export function CommandPalette() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const {
-    managedSkills,
     presets,
     projects,
     viewedPreset,
     setViewedPresetId,
     openSkillDetailById,
   } = useApp();
+  const { skills: managedSkills } = useSkillDescriptions();
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

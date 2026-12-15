@@ -24,6 +24,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { cn, compactHomePath } from "../utils";
+import { useSkillDescriptions } from "../hooks/useSkillDescriptions";
 import { useApp } from "../context/AppContext";
 import { useSkillViewMode } from "../hooks/useSkillViewMode";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -246,14 +247,19 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
   const { agentKey } = useParams<{ agentKey?: string }>();
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { tools, managedSkills, presets, refreshManagedSkills, refreshTools } = useApp();
+  const { tools, presets, refreshManagedSkills, refreshTools } = useApp();
+  const { skills: managedSkills, byId: descriptions } = useSkillDescriptions();
 
   const [viewMode, setViewMode] = useSkillViewMode();
   const [search, setSearch] = useState("");
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [removingLocalSkillId, setRemovingLocalSkillId] = useState<string | null>(null);
-  const [localSkills, setLocalSkills] = useState<ProjectSkill[]>([]);
+  const [scannedSkills, setScannedSkills] = useState<ProjectSkill[]>([]);
+  const localSkills = useMemo(() => scannedSkills.map((skill) => {
+    const description = skill.center_skill_id && descriptions.get(skill.center_skill_id);
+    return description ? { ...skill, description } : skill;
+  }), [scannedSkills, descriptions]);
   const [localSkillsLoading, setLocalSkillsLoading] = useState(false);
   const [localActionKey, setLocalActionKey] = useState<string | null>(null);
   const [localDetailSkill, setLocalDetailSkill] = useState<ProjectSkill | null>(null);
@@ -330,17 +336,17 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
   const loadLocalSkills = useCallback(async () => {
     const requestId = ++localSkillsRequestRef.current;
     if (!currentToolKey) {
-      setLocalSkills([]);
+      setScannedSkills([]);
       return;
     }
     setLocalSkillsLoading(true);
     try {
       const skills = await api.getGlobalLocalSkills(currentToolKey);
-      if (localSkillsRequestRef.current === requestId) setLocalSkills(skills);
+      if (localSkillsRequestRef.current === requestId) setScannedSkills(skills);
     } catch (error: unknown) {
       if (localSkillsRequestRef.current === requestId) {
         toast.error(getErrorMessage(error, t("common.error")));
-        setLocalSkills([]);
+        setScannedSkills([]);
       }
     } finally {
       if (localSkillsRequestRef.current === requestId) setLocalSkillsLoading(false);
@@ -351,7 +357,7 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
   useEffect(() => {
     if (!currentToolKey) {
       loadedAgentKeyRef.current = null;
-      setLocalSkills([]);
+      setScannedSkills([]);
       return;
     }
     if (loadedAgentKeyRef.current === currentToolKey) return;
@@ -434,7 +440,7 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
 
   // Prune tag filters whose pill disappeared (e.g. its last skill was deleted),
   // otherwise a stale filter silently hides everything. An empty list is also
-  // what a failed load and the overview leave behind (`setLocalSkills([])`), and
+  // what a failed load and the overview leave behind (`setScannedSkills([])`), and
   // that says nothing about which tags are valid — wait for a real list.
   useEffect(() => {
     if (localSkills.length === 0) return;

@@ -564,7 +564,7 @@
   },
   "settings": {
     "customSkillDescriptions": "사용자 지정 스킬 설명",
-    "customSkillDescriptionsDesc": "라이브러리에서 사용자 지정 스킬 설명을 표시하고 편집합니다.",
+    "customSkillDescriptionsDesc": "라이브러리에서 설명을 편집하고 라이브러리, 프로젝트, 에이전트 화면 및 명령 팔레트에 표시합니다.",
     "title": "설정",
     "supportedAgents": "지원 에이전트",
     "agentsSummary": "찾음 {{detected}}개, 사용 {{enabled}}개, 사용자 지정 {{custom}}개",
