@@ -1,9 +1,12 @@
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { IS_MACOS } from "../lib/platform";
+import { useOptionalApp } from "../context/AppContext";
+import { setCustomSkillDescription } from "../lib/tauri";
+import { SkillDescriptionDialog } from "./SkillDescriptionDialog";
 import { cn } from "../utils";
 
 interface DetailSheetProps {
@@ -11,6 +14,7 @@ interface DetailSheetProps {
   title: ReactNode;
   /** Clamped to two lines, with a toggle when it overflows. */
   description?: string | null;
+  skillId?: string | null;
   /** One row under the description (tags, status pills). */
   meta?: ReactNode;
   /** Header controls, left of the close button. */
@@ -30,6 +34,7 @@ export function DetailSheet({
   open,
   title,
   description,
+  skillId,
   meta,
   actions,
   icon,
@@ -104,6 +109,7 @@ export function DetailSheet({
               title text (36px block + 12px gap), not under the block. */}
           <div className={icon ? "pl-12" : undefined}>
             {description ? <SheetDescription text={description} /> : null}
+            {skillId && <CustomDescriptionRow key={skillId} skillId={skillId} />}
             {meta ? <div className="mt-2.5">{meta}</div> : null}
           </div>
         </header>
@@ -120,6 +126,47 @@ export function DetailSheet({
       </div>
     </div>,
     document.body
+  );
+}
+
+function CustomDescriptionRow({ skillId }: { skillId: string }) {
+  const app = useOptionalApp();
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  if (!app?.customDescriptions) return null;
+  const skill = app.managedSkills.find((item) => item.id === skillId);
+  if (!skill) return null;
+
+  const label = t("mySkills.editCustomDescription");
+  return (
+    <div className="mt-1 flex min-w-0 items-start gap-1.5">
+      {skill.custom_description && (
+        <p className="min-w-0 max-h-[15vh] overflow-y-auto break-words text-[13px] leading-5 text-primary">
+          {skill.custom_description}
+        </p>
+      )}
+      <button
+        type="button"
+        title={label}
+        aria-label={label}
+        className="inline-flex shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-[12px] text-muted hover:bg-surface-hover hover:text-primary"
+        onClick={() => setEditing(true)}
+      >
+        <Pencil className="h-3.5 w-3.5" />
+        {!skill.custom_description && label}
+      </button>
+      {editing && createPortal(
+        <SkillDescriptionDialog
+          skill={skill}
+          onClose={() => setEditing(false)}
+          onSave={async (description) => {
+            await setCustomSkillDescription(skillId, description);
+            await app.refreshManagedSkills();
+          }}
+        />,
+        document.body,
+      )}
+    </div>
   );
 }
 

@@ -255,11 +255,10 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [removingLocalSkillId, setRemovingLocalSkillId] = useState<string | null>(null);
-  const [scannedSkills, setScannedSkills] = useState<ProjectSkill[]>([]);
-  const localSkills = useMemo(() => scannedSkills.map((skill) => {
-    const description = skill.center_skill_id && descriptions.get(skill.center_skill_id);
-    return description ? { ...skill, description } : skill;
-  }), [scannedSkills, descriptions]);
+  const [localSkills, setLocalSkills] = useState<ProjectSkill[]>([]);
+  const listDescription = useCallback((skill: ProjectSkill) =>
+    (skill.center_skill_id && descriptions.get(skill.center_skill_id)) || skill.description,
+  [descriptions]);
   const [localSkillsLoading, setLocalSkillsLoading] = useState(false);
   const [localActionKey, setLocalActionKey] = useState<string | null>(null);
   const [localDetailSkill, setLocalDetailSkill] = useState<ProjectSkill | null>(null);
@@ -336,17 +335,17 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
   const loadLocalSkills = useCallback(async () => {
     const requestId = ++localSkillsRequestRef.current;
     if (!currentToolKey) {
-      setScannedSkills([]);
+      setLocalSkills([]);
       return;
     }
     setLocalSkillsLoading(true);
     try {
       const skills = await api.getGlobalLocalSkills(currentToolKey);
-      if (localSkillsRequestRef.current === requestId) setScannedSkills(skills);
+      if (localSkillsRequestRef.current === requestId) setLocalSkills(skills);
     } catch (error: unknown) {
       if (localSkillsRequestRef.current === requestId) {
         toast.error(getErrorMessage(error, t("common.error")));
-        setScannedSkills([]);
+        setLocalSkills([]);
       }
     } finally {
       if (localSkillsRequestRef.current === requestId) setLocalSkillsLoading(false);
@@ -357,7 +356,7 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
   useEffect(() => {
     if (!currentToolKey) {
       loadedAgentKeyRef.current = null;
-      setScannedSkills([]);
+      setLocalSkills([]);
       return;
     }
     if (loadedAgentKeyRef.current === currentToolKey) return;
@@ -440,7 +439,7 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
 
   // Prune tag filters whose pill disappeared (e.g. its last skill was deleted),
   // otherwise a stale filter silently hides everything. An empty list is also
-  // what a failed load and the overview leave behind (`setScannedSkills([])`), and
+  // what a failed load and the overview leave behind (`setLocalSkills([])`), and
   // that says nothing about which tags are valid — wait for a real list.
   useEffect(() => {
     if (localSkills.length === 0) return;
@@ -452,7 +451,7 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
     const q = normalizeSkillSearch(search);
     return localSkills
       .filter((skill) => {
-        if (!skillSearchMatches(q, [skill.name, skill.dir_name, skill.description])) return false;
+        if (!skillSearchMatches(q, [skill.name, skill.dir_name, listDescription(skill)])) return false;
         if (tagFilters.size > 0) {
           const wantUntagged = tagFilters.has(UNTAGGED_FILTER);
           const matchUntagged = wantUntagged && skill.tags.length === 0;
@@ -474,7 +473,7 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
           a.name.localeCompare(b.name)
         );
       });
-  }, [localSkills, search, tagFilters]);
+  }, [localSkills, search, tagFilters, listDescription]);
 
   const inSyncLocalCount = useMemo(
     () => localSkills.filter((skill) => skill.sync_status === "in_sync").length,
@@ -1143,7 +1142,7 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
                 key={key}
                 viewMode={viewMode}
                 title={skill.name}
-                description={skill.description || skill.relative_path}
+                description={listDescription(skill) || skill.relative_path}
                 tags={skill.tags.map((tag) => ({ label: tag, className: getTagColor(tag, allLocalTags) }))}
                 status={statusMeta}
                 fileCount={skill.files.length}
@@ -1186,6 +1185,7 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
           ) : null
         }
         description={localDetailSkill?.description}
+        skillId={localDetailSkill?.center_skill_id}
         meta={
           localDetailSkill ? (
             <span className={cn("inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium", getLocalStatusMeta(t, localDetailSkill.sync_status).className)}>

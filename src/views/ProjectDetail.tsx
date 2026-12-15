@@ -61,6 +61,7 @@ interface ProjectSkillGroup {
   dir_name: string;
   relative_path: string;
   description: string | null;
+  customDescriptionId?: string;
   files: string[];
   variants: ProjectSkill[];
   enabledCount: number;
@@ -235,6 +236,10 @@ export function ProjectDetail() {
     }
   }, [project, loading, navigate]);
 
+  const listDescription = useCallback((skill: ProjectSkillGroup) =>
+    (skill.customDescriptionId && descriptions.get(skill.customDescriptionId)) || skill.description,
+  [descriptions]);
+
   const groupedSkills = useMemo<ProjectSkillGroup[]>(() => {
     const groups = new Map<string, ProjectSkillGroup>();
     for (const skill of skills) {
@@ -274,7 +279,7 @@ export function ProjectDetail() {
     return Array.from(groups.values())
       .map((group) => ({
         ...group,
-        description: group.centerSkillIds.map((id) => descriptions.get(id)).find(Boolean) ?? group.description,
+        customDescriptionId: group.centerSkillIds.find((id) => descriptions.has(id)),
         variants: [...group.variants].sort((a, b) => a.agent_display_name.localeCompare(b.agent_display_name)),
         primaryVariant: [...group.variants].sort((a, b) => a.agent_display_name.localeCompare(b.agent_display_name))[0],
         status: getGroupStatus(group.variants),
@@ -298,7 +303,7 @@ export function ProjectDetail() {
   const filtered = useMemo(() => {
     const query = normalizeSkillSearch(search);
     return groupedSkills.filter((skill) => {
-      if (!skillSearchMatches(query, [skill.name, skill.description])) return false;
+      if (!skillSearchMatches(query, [skill.name, listDescription(skill)])) return false;
       if (tagFilters.size > 0) {
         const wantUntagged = tagFilters.has(UNTAGGED_FILTER);
         const matchUntagged = wantUntagged && skill.tags.length === 0;
@@ -309,7 +314,7 @@ export function ProjectDetail() {
       if (filterMode === "disabled") return skill.enabledCount === 0;
       return true;
     });
-  }, [groupedSkills, search, filterMode, tagFilters]);
+  }, [groupedSkills, search, filterMode, tagFilters, listDescription]);
 
   const {
     isMultiSelect, setIsMultiSelect,
@@ -1330,7 +1335,7 @@ export function ProjectDetail() {
 
                   <div className="px-3.5 pb-3">
                     <p className="text-[13px] leading-[18px] text-muted truncate">
-                      {skill.description || "\u2014"}
+                      {listDescription(skill) || "\u2014"}
                     </p>
                     {skill.tags.length > 0 && (
                       <div className="mt-2 flex flex-wrap items-center gap-1">
@@ -1473,7 +1478,7 @@ export function ProjectDetail() {
                 </h3>
 
                 <p className="min-w-0 flex-1 truncate text-[13px] text-muted">
-                  {skill.description || "\u2014"}
+                  {listDescription(skill) || "\u2014"}
                 </p>
 
                 {skill.tags.length > 0 && (
@@ -1764,6 +1769,7 @@ function ProjectSkillDetailPanel({
       icon={<FolderOpen className="h-[18px] w-[18px]" />}
       subtitle={subtitle}
       description={skill.description}
+      skillId={skill.customDescriptionId ?? skill.centerSkillIds[0]}
       meta={meta}
       aside={aside}
       onClose={onClose}
