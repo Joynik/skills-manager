@@ -24,7 +24,10 @@ vi.mock("../lib/tauri", () => ({
 }));
 // AgentIcon reads custom-agent icons from the app context; loading the real
 // module would also start i18n, which reads settings through the tauri mock.
-vi.mock("../context/AppContext", () => ({ useOptionalApp: () => null }));
+let librarySkill: ManagedSkill | null = null;
+vi.mock("../context/AppContext", () => ({
+  useOptionalApp: () => librarySkill && { customDescriptions: true, managedSkills: [librarySkill] },
+}));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("./SkillSourceDiffViewer", () => ({
@@ -90,6 +93,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  librarySkill = null;
   container.remove();
   vi.unstubAllGlobals();
 });
@@ -125,6 +129,18 @@ function tab(label: string): HTMLButtonElement {
   expect(button, label).toBeDefined();
   return button!;
 }
+
+it("shows the original above the editable short description", async () => {
+  librarySkill = { ...skill, description: "Original", custom_description: "Короткое описание" };
+  await render(true, librarySkill);
+  const header = document.querySelector("header")!;
+  expect([...header.querySelectorAll("p")].map((p) => p.textContent))
+    .toEqual(["Original", "Короткое описание"]);
+  await act(async () => header.querySelector<HTMLButtonElement>('[aria-label="mySkills.editCustomDescription"]')!.click());
+  const editor = document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!;
+  expect(editor.value).toBe("Короткое описание");
+  expect(editor.placeholder).toBe("Original");
+});
 
 describe("SkillDetailPanel agent toggles (#384)", () => {
   it("passes the deployed fact through to the rows and the synced count", async () => {

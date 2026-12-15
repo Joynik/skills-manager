@@ -462,8 +462,8 @@ export function MySkills() {
   const hiddenTexts = hiddenSelectionTexts(t, selectedIds.size, hiddenSelectedCount);
 
   const selectedSkill = useMemo(
-    () => skills.find((skill) => skill.id === detailSkillId) || null,
-    [detailSkillId, skills]
+    () => managedSkills.find((skill) => skill.id === detailSkillId) || null,
+    [detailSkillId, managedSkills]
   );
 
   const sensors = useSensors(

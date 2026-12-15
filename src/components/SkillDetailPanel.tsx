@@ -513,6 +513,7 @@ function SkillDetailPanelContent({
       icon={sourceIcon(skill.source_type, "h-[18px] w-[18px]")}
       subtitle={sourceShort ? `${sourceType} · ${sourceShort}` : sourceType}
       description={skill.description}
+      skillId={skill.id}
       meta={meta}
       actions={actions}
       aside={aside}
