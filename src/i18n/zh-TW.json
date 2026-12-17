@@ -2,6 +2,14 @@
   "app": {
     "name": "Skills Manager"
   },
+  "librarySort": {
+    "label": "技能排序",
+    "nameAsc": "名稱升冪",
+    "nameDesc": "名稱降冪",
+    "added": "最近新增",
+    "updated": "最近更新",
+    "preset": "預設集順序"
+  },
   "sidebar": {
     "dashboard": "Dashboard",
     "mySkills": "技能庫",

@@ -9,24 +9,29 @@ export type SkillViewMode = "grid" | "list";
  * The stored value used to be the bare string `"grid"` / `"list"`; that form is
  * still read, so an existing installation keeps its view mode.
  */
+export const librarySortModes = ["nameAsc", "nameDesc", "added", "updated", "preset"] as const;
+export type LibrarySort = (typeof librarySortModes)[number];
+
 interface ViewPreference {
+  sort: LibrarySort;
   viewMode: SkillViewMode;
   groupBySource: boolean;
 }
 
 const STORAGE_KEY = "skills-manager.skillViewMode";
 
-const DEFAULT_PREFERENCE: ViewPreference = { viewMode: "grid", groupBySource: false };
+const DEFAULT_PREFERENCE: ViewPreference = { viewMode: "grid", groupBySource: false, sort: "nameAsc" };
 
 function readPreference(): ViewPreference {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === "grid" || stored === "list") {
-      return { viewMode: stored, groupBySource: false };
+      return { ...DEFAULT_PREFERENCE, viewMode: stored };
     }
     if (stored) {
       const parsed = JSON.parse(stored) as Partial<ViewPreference>;
       return {
+        sort: librarySortModes.find(mode => mode === parsed.sort) ?? DEFAULT_PREFERENCE.sort,
         viewMode: parsed.viewMode === "list" ? "list" : "grid",
         groupBySource: parsed.groupBySource === true,
       };
@@ -56,5 +61,9 @@ export function useSkillViewMode() {
     setPreference((prev) => ({ ...prev, groupBySource: next }));
   }, []);
 
-  return [preference.viewMode, setViewMode, preference.groupBySource, setGroupBySource] as const;
+  const setSort = useCallback((sort: LibrarySort) => {
+    setPreference(prev => ({ ...prev, sort }));
+  }, []);
+
+  return [preference.viewMode, setViewMode, preference.groupBySource, setGroupBySource, preference.sort, setSort] as const;
 }

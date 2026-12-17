@@ -10,6 +10,14 @@
   "app": {
     "name": "Skills Manager"
   },
+  "librarySort": {
+    "label": "Сортировка скиллов",
+    "nameAsc": "По имени (А–Я)",
+    "nameDesc": "По имени (Я–А)",
+    "added": "По дате добавления ↓",
+    "updated": "По дате обновления ↓",
+    "preset": "По порядку в наборе"
+  },
   "sidebar": {
     "dashboard": "Обзор",
     "mySkills": "Библиотека",
