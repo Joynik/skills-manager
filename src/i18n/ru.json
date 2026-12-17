@@ -1,4 +1,12 @@
 {
+  "skillLinks": {
+    "title": "Ссылки",
+    "copy": "Скопировать ссылку на {{service}}",
+    "copied": "Ссылка скопирована",
+    "stars": "Звёзд на GitHub: {{value}}",
+    "installs": "Установок на skills.sh: {{value}}",
+    "previous": "Последнее известное значение · {{metric}}"
+  },
   "app": {
     "name": "Skills Manager"
   },
