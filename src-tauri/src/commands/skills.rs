@@ -721,9 +721,10 @@ fn same_large_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-struct SourceDiffEntries {
-    entries: Vec<SkillSourceDiffEntryDto>,
-    truncated: bool,
+#[derive(Serialize)]
+pub(crate) struct SourceDiffEntries {
+    pub entries: Vec<SkillSourceDiffEntryDto>,
+    pub truncated: bool,
 }
 
 /// Diff the whole content scope of two skill directories. `original_dir` is
@@ -731,17 +732,18 @@ struct SourceDiffEntries {
 /// file enumeration as the hash so it reports exactly what flips the badge,
 /// within the preview's limits ([`MAX_DIFF_ENTRIES`], [`MAX_DIFF_TEXT_BYTES`]).
 fn build_source_diff_entries(original_dir: &Path, updated_dir: &Path) -> SourceDiffEntries {
-    use crate::core::content_hash::{self, ContentEntry};
-    use std::collections::BTreeMap;
+    use crate::core::content_hash::list_content_files;
+    diff_files(&list_content_files(original_dir), &list_content_files(updated_dir), MAX_DIFF_ENTRIES)
+}
 
-    let index = |dir: &Path| -> BTreeMap<String, ContentEntry> {
-        content_hash::list_content_files(dir)
-            .into_iter()
-            .map(|e| (e.relative_path.clone(), e))
-            .collect()
-    };
-    let original = index(original_dir);
-    let updated = index(updated_dir);
+pub(crate) fn diff_files(
+    original: &[crate::core::content_hash::ContentEntry],
+    updated: &[crate::core::content_hash::ContentEntry],
+    limit: usize,
+) -> SourceDiffEntries {
+    use std::collections::BTreeMap;
+    let original: BTreeMap<_, _> = original.iter().map(|e| (e.relative_path.clone(), e)).collect();
+    let updated: BTreeMap<_, _> = updated.iter().map(|e| (e.relative_path.clone(), e)).collect();
 
     let mut keys: Vec<&String> = original.keys().chain(updated.keys()).collect();
     keys.sort();
@@ -827,7 +829,7 @@ fn build_source_diff_entries(original_dir: &Path, updated_dir: &Path) -> SourceD
             (None, None) => continue,
         };
 
-        if entries.len() == MAX_DIFF_ENTRIES {
+        if entries.len() == limit {
             truncated = true;
             break;
         }

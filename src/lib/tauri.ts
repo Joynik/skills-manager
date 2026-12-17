@@ -196,7 +196,8 @@ export interface ProjectSkill {
   agent_display_name: string;
   tags: string[];
   in_center: boolean;
-  sync_status: "project_only" | "in_sync" | "project_newer" | "center_newer" | "diverged";
+  sync_status: "project_only" | "in_sync" | "project_newer" | "center_newer" | "diverged"
+    | "instructions" | "package" | "project_changed" | "center_changed";
   center_skill_id: string | null;
 }
 
@@ -867,6 +868,27 @@ export const getProjectAgentTargets = (projectId: string) =>
 
 export const getProjectSkills = (projectId: string) =>
   invoke<ProjectSkill[]>("get_project_skills", { projectId });
+
+type ComparisonDiff = Pick<SkillSourceDiff, "entries" | "truncated">;
+
+export interface ProjectComparison {
+  status: ProjectSkill["sync_status"];
+  reason: "equal" | "instructions" | "package" | "version" | "git" | "baseline" | "both" | "unknown";
+  project_files: number;
+  center_files: number;
+  project_version: string | null;
+  center_version: string | null;
+  instruction: string | null;
+  references: number;
+  matched: number;
+  diff: ComparisonDiff;
+  instructions_diff: ComparisonDiff | null;
+}
+
+export const compareProjectSkill = (projectId: string, skill: ProjectSkill) =>
+  invoke<ProjectComparison>("compare_project_skill", {
+    projectId, agent: skill.agent, skillRelativePath: skill.relative_path, centerId: skill.center_skill_id,
+  });
 
 export const getProjectSkillDocument = (projectId: string, skillRelativePath: string, agent: string) =>
   invoke<ProjectSkillDocument>("get_project_skill_document", { projectId, skillRelativePath, agent });

@@ -1,3 +1,6 @@
+#[path = "project_comparison.rs"]
+pub mod comparison;
+
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -249,6 +252,7 @@ fn project_agent_targets_for_record(
 /// Convert a project record into its DTO, folding the copies of one logical
 /// skill across agents together by relative path.
 fn project_to_dto(
+    store: Option<&SkillStore>,
     rec: &ProjectRecord,
     all_managed: &[SkillRecord],
     configs: &[project_scanner::AgentSkillConfig],
@@ -258,7 +262,7 @@ fn project_to_dto(
 
     for skill in &skills {
         let matched = find_best_center_match(skill, all_managed);
-        let status = classify_sync_status(skill, matched);
+        let status = comparison::status(store, skill, matched);
         let key = skill.relative_path.to_lowercase();
         let existing = grouped_statuses
             .entry(key)
@@ -275,7 +279,7 @@ fn project_to_dto(
             "in_sync" => health.in_sync += 1,
             "project_newer" => health.project_newer += 1,
             "center_newer" => health.center_newer += 1,
-            "diverged" => health.diverged += 1,
+            "diverged" | "package" | "instructions" | "project_changed" | "center_changed" => health.diverged += 1,
             _ => health.project_only += 1,
         }
     }
@@ -299,6 +303,8 @@ fn project_to_dto(
 /// copies to a single verdict: the worst one the group carries.
 fn sync_status_priority(status: &str) -> u8 {
     match status {
+        "package" | "instructions" => 7,
+        "project_changed" | "center_changed" => 6,
         "diverged" => 5,
         "project_newer" => 4,
         "center_newer" => 3,
@@ -608,7 +614,15 @@ fn unique_center_match<'a>(
     }
 }
 
-pub(crate) fn classify_sync_status(
+fn classify_sync_status(
+    skill: &project_scanner::ProjectSkillInfo,
+    managed: Option<&SkillRecord>,
+) -> String {
+    comparison::status(None, skill, managed)
+}
+
+// Global agent folders have their own existing update policy.
+pub(crate) fn classify_agent_status(
     skill: &project_scanner::ProjectSkillInfo,
     managed: Option<&SkillRecord>,
 ) -> String {
@@ -676,7 +690,7 @@ pub fn get_projects_internal(store: &SkillStore) -> Result<Vec<ProjectDto>, AppE
     let count = records.len();
     let dtos: Vec<ProjectDto> = records
         .iter()
-        .map(|r| project_to_dto(r, &all_managed, &configs))
+        .map(|r| project_to_dto(Some(store), r, &all_managed, &configs))
         .collect();
     let elapsed_ms = start.elapsed().as_millis();
     if should_log_first_or_slow(&GET_PROJECTS_FIRST_CALL, elapsed_ms, 100) {
@@ -765,7 +779,7 @@ pub fn add_project_internal(store: &SkillStore, path: String) -> Result<ProjectD
     store.insert_project(&record).map_err(AppError::db)?;
     let all_managed = store.get_all_skills().map_err(AppError::db)?;
     let configs = agent_skill_configs(&store);
-    Ok(project_to_dto(&record, &all_managed, &configs))
+    Ok(project_to_dto(Some(&store), &record, &all_managed, &configs))
 }
 
 #[tauri::command]
@@ -839,7 +853,7 @@ pub async fn add_linked_workspace(
         store.insert_project(&record).map_err(AppError::db)?;
         let all_managed = store.get_all_skills().map_err(AppError::db)?;
         let configs = agent_skill_configs(&store);
-        Ok(project_to_dto(&record, &all_managed, &configs))
+        Ok(project_to_dto(Some(&store), &record, &all_managed, &configs))
     })
     .await?
 }
@@ -981,7 +995,7 @@ pub fn get_project_skills_internal(
             .as_ref()
             .and_then(|skill_id| tags_map.get(skill_id).cloned())
             .unwrap_or_default();
-        skill.sync_status = classify_sync_status(skill, matched);
+        skill.sync_status = comparison::status(Some(store), skill, matched);
     }
 
     Ok(skills)
@@ -1168,6 +1182,7 @@ pub fn import_project_skill_to_center_internal(
                 .detail(format!("from project copy {}", skill.path))
                 .ok(),
         );
+        comparison::remember(store, &existing.id, &central_path, &source_path);
         outcome.action = ProjectImportAction::Overwrite;
         outcome.skill_id = Some(existing.id.clone());
         outcome.name = existing.name.clone();
@@ -1212,6 +1227,7 @@ pub fn import_project_skill_to_center_internal(
             .ok(),
     );
 
+    comparison::remember(store, &id, Path::new(&skill_record.central_path), &source_path);
     outcome.action = ProjectImportAction::Create;
     outcome.skill_id = Some(id);
     outcome.name = result.name;
@@ -1352,7 +1368,8 @@ fn update_project_skill_from_center_internal(
 
     // Mirror the global-workspace protection (agent_workspace.rs): never
     // overwrite a project copy that has unsynced local edits (#225 review).
-    if classify_sync_status(skill, Some(managed)) == "project_newer" {
+    if matches!(comparison::status(Some(store), skill, Some(managed)).as_str(),
+        "project_newer" | "project_changed" | "instructions" | "package") {
         return Err(AppError::invalid_input(
             "Project skill is newer than the Skills Center version",
         ));
@@ -1380,7 +1397,7 @@ fn update_project_skill_from_center_internal(
     // UserConfirmed: this intentionally replaces an existing project copy
     // the user chose to update, and project deployments never create
     // `skill_targets` rows, so no record could vouch for it. The
-    // project_newer check above is the guard that makes this safe.
+    // comparison guard above also excludes incompatible packages.
     sync_engine::sync_skill(
         &source,
         &target_path,
@@ -1388,6 +1405,7 @@ fn update_project_skill_from_center_internal(
         sync_engine::ReplacePolicy::UserConfirmed,
     )
     .map_err(AppError::io)?;
+    comparison::remember(store, &managed.id, &source, &target_path);
     Ok(())
 }
 
@@ -1871,6 +1889,7 @@ pub fn apply_project_deploy(
             sync_engine::ReplacePolicy::NoClobber,
         )
         .map_err(AppError::io)?;
+        comparison::remember(store, &target.skill_id, &target.source, &target_dir);
     }
     Ok(())
 }
@@ -2214,7 +2233,7 @@ mod tests {
         assert!(!shared_row(&store).enabled, "nobody left to read it");
     }
 
-    fn sample_managed_skill(
+    pub(super) fn sample_managed_skill(
         central_path: String,
         content_hash: Option<String>,
         updated_at: i64,
@@ -2273,7 +2292,7 @@ mod tests {
         }
     }
 
-    fn sample_project_skill(
+    pub(super) fn sample_project_skill(
         path: String,
         content_hash: Option<String>,
         last_modified_at: Option<i64>,
@@ -2455,7 +2474,7 @@ mod tests {
             },
         ];
 
-        let dto = project_to_dto(&record, &[], &configs);
+        let dto = project_to_dto(None, &record, &[], &configs);
 
         assert_eq!(dto.skill_count, 1);
         assert_eq!(dto.sync_health.project_only, 1);
@@ -2492,7 +2511,7 @@ mod tests {
     /// flip the answer to "center_newer" — that reading invited a pull and
     /// overwrote the edit the user had just made (#328).
     #[test]
-    fn classify_sync_status_ignores_the_db_column_when_the_project_is_newer_on_disk() {
+    fn newer_project_timestamp_alone_is_inconclusive() {
         let center_dir = tempdir().unwrap();
         fs::write(center_dir.path().join("SKILL.md"), "# Center\n").unwrap();
         let center_mtime = center_mtime_ms(center_dir.path());
@@ -2514,15 +2533,12 @@ mod tests {
 
         assert_eq!(
             classify_sync_status(&project, Some(&managed)),
-            "project_newer"
+            "diverged"
         );
     }
 
-    /// The other direction, and the reason the fix is not simply "always say
-    /// project_newer": a center that really is ahead still reports so, with an
-    /// `updated_at` old enough that only the real mtime can produce it.
     #[test]
-    fn classify_sync_status_reports_a_center_that_is_newer_on_disk() {
+    fn newer_center_timestamp_alone_is_inconclusive() {
         let center_dir = tempdir().unwrap();
         fs::write(center_dir.path().join("SKILL.md"), "# Center\n").unwrap();
         let center_mtime = center_mtime_ms(center_dir.path());
@@ -2544,7 +2560,7 @@ mod tests {
 
         assert_eq!(
             classify_sync_status(&project, Some(&managed)),
-            "center_newer"
+            "diverged"
         );
     }
 
