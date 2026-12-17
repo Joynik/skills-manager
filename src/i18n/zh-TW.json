@@ -403,6 +403,7 @@
       "skillssh": "skills.sh",
       "website": "網站"
     },
+    "notePlaceholder": "新增備註…",
     "tags": {
       "filter": "標籤",
       "allTags": "全部標籤",
