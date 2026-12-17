@@ -46,7 +46,7 @@ const MARKET_SEARCH_CACHE_MAX_ENTRIES = 150;
 const SKILLS_SH_SITE_REF = /\/site\/([^/]+)\/([^/?#]+)\/?$/;
 
 export function InstallSkills() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { refreshPresets, refreshManagedSkills, managedSkills, openSkillDetailById } = useApp();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1331,7 +1331,7 @@ export function InstallSkills() {
                       const isImporting = !!primaryPath && importingPaths.has(primaryPath);
                       const isRenaming = group.name in renameEditing;
                       const importName = renameEditing[group.name] ?? group.name;
-                      const foundDate = new Date(group.found_at).toLocaleDateString(undefined, {
+                      const foundDate = new Date(group.found_at).toLocaleDateString(i18n?.language, {
                         year: "numeric",
                         month: "short",
                         day: "numeric",

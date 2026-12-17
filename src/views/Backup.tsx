@@ -71,11 +71,11 @@ function formatSnapshotWhen(tag: string | null) {
   return `${year}-${month}-${day} ${hour}:${min}`;
 }
 
-function formatDateTime(iso: string) {
+function formatDateTime(iso: string, locale?: string) {
   if (!iso) return "-";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString();
+  return date.toLocaleString(locale);
 }
 
 function formatBytes(bytes: number) {
@@ -85,7 +85,7 @@ function formatBytes(bytes: number) {
 }
 
 export function Backup() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { managedSkills, refreshManagedSkills, refreshPresets } = useApp();
   const [gitStatus, setGitStatus] = useState<GitBackupStatus | null>(null);
   const [remoteInput, setRemoteInput] = useState("");
@@ -1182,7 +1182,7 @@ export function Backup() {
                       <div className="truncate text-[12px] text-muted">{version.message || version.commit}</div>
                       <div className="text-[11px] text-faint">
                         {version.author ? `${version.author} · ` : ""}
-                        {version.commit} · {formatDateTime(version.committed_at)}
+                        {version.commit} · {formatDateTime(version.committed_at, i18n?.language)}
                       </div>
                     </div>
                     <button
