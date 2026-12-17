@@ -18,4 +18,10 @@ if node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 25 ? 0 :
 else
   npm test
 fi
+
+# Keep the personal signing identity out of the repository.
+identity=$(git config --local --get skillsmanager.signingIdentity || true)
+if [ -n "$identity" ]; then
+  export APPLE_SIGNING_IDENTITY="$identity"
+fi
 npm run tauri:build -- --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
