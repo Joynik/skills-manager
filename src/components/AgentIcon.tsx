@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Globe } from "lucide-react";
 import { cn } from "../utils";
-import { getAgentIconSrc, agentIconNeedsDarkInvert } from "../lib/agentIcons";
+import { getAgentIconSrc, agentIconNeedsDarkInvert, resolveAgentIconKey } from "../lib/agentIcons";
 import { useOptionalApp } from "../context/AppContext";
 
 interface AgentIconProps {
@@ -28,9 +28,7 @@ export function AgentIcon({
   fallback,
 }: AgentIconProps) {
   const tools = useOptionalApp()?.tools;
-  const resolvedOverride =
-    iconOverride ?? tools?.find((tool) => tool.key === agentKey)?.icon ?? null;
-  const iconKey = resolvedOverride || agentKey;
+  const iconKey = iconOverride || resolveAgentIconKey(agentKey, tools);
   const src = getAgentIconSrc(iconKey);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const hasFailed = src === failedSrc;

@@ -1,10 +1,11 @@
+import { useOptionalApp } from "../context/AppContext";
 import { useState } from "react";
 import { ChevronUp, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ProjectAgentTarget } from "../lib/tauri";
 import { cn } from "../utils";
 import { AgentIcon } from "./AgentIcon";
-import { hasAgentIcon } from "../lib/agentIcons";
+import { hasAgentIcon, resolveAgentIconKey } from "../lib/agentIcons";
 
 function shortLabel(displayName: string, key: string): string {
   const words = displayName.trim().split(/\s+/).filter(Boolean);
@@ -44,6 +45,7 @@ export function ProjectAgentDots({
   pendingKey,
 }: Props) {
   const { t } = useTranslation();
+  const tools = useOptionalApp()?.tools;
   const [expanded, setExpanded] = useState(false);
   const assignedSet = new Set(assignedAgents);
   const availableKeys = new Set(targets.filter((t) => t.installed && t.enabled).map((t) => t.key));
@@ -106,7 +108,8 @@ export function ProjectAgentDots({
     <div className={cn("flex items-center gap-[2px]", onToggle && expanded && "max-w-[160px] flex-wrap", className)}>
       {visible.map((dot) => {
         const displayKey = targets.find(t => t.key === dot.key)?.display_key ?? dot.key;
-        const useIcon = hasAgentIcon(displayKey);
+        const iconKey = resolveAgentIconKey(displayKey, tools);
+        const useIcon = hasAgentIcon(iconKey);
         const isPending = pendingKey === dot.key;
         const interactive = !!onToggle && !isPending;
         const title = `${dot.displayName}${stateTitle[dot.state]}${onToggle ? clickHint[dot.state] : ""}`;
@@ -122,6 +125,7 @@ export function ProjectAgentDots({
         ) : useIcon ? (
           <AgentIcon
             agentKey={displayKey}
+            iconOverride={iconKey}
             className="h-full w-full rounded-[4px] border-0 bg-transparent"
           />
         ) : (

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ManagedSkill, ToolInfo } from "../lib/tauri";
 import { cn } from "../utils";
 import { AgentIcon } from "./AgentIcon";
-import { hasAgentIcon } from "../lib/agentIcons";
+import { hasAgentIcon, resolveAgentIconKey } from "../lib/agentIcons";
 
 function shortLabel(displayName: string, key: string): string {
   const words = displayName.trim().split(/\s+/).filter(Boolean);
@@ -113,7 +113,8 @@ export function SyncDots({
   return (
     <div className={cn("flex items-center gap-[2px]", onToggle && expanded && "max-w-[160px] flex-wrap", className)}>
       {visible.map((dot) => {
-        const useIcon = hasAgentIcon(dot.key);
+        const iconKey = resolveAgentIconKey(dot.key, tools);
+        const useIcon = hasAgentIcon(iconKey);
         const isPending = pendingKey === dot.key;
         const interactive = !!onToggle && !isPending;
         const title = `${dot.displayName}${stateTitle[dot.state]}${onToggle ? clickHint[dot.state] : ""}`;
@@ -129,6 +130,7 @@ export function SyncDots({
         ) : useIcon ? (
           <AgentIcon
             agentKey={dot.key}
+            iconOverride={iconKey}
             className="h-full w-full rounded-[4px] border-0 bg-transparent"
           />
         ) : (
