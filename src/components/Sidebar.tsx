@@ -46,7 +46,7 @@ function getSyncHealthIndicator(health: SyncHealth, skillCount: number): { color
 }
 
 export function Sidebar() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const { presets, viewedPreset, setViewedPresetId, closeSkillDetail, refreshPresets, refreshManagedSkills, projects, refreshProjects, tools, managedSkills, appUpdate } = useApp();
@@ -65,11 +65,13 @@ export function Sidebar() {
     [installedTools]
   );
   const [orderedPresets, setOrderedPresets] = useState(presets);
-  const [orderedProjects, setOrderedProjects] = useState(projects);
+  const orderedProjects = useMemo(() => {
+    const collator = new Intl.Collator(i18n.language, { numeric: true, sensitivity: "accent" });
+    return [...projects].sort((a, b) => collator.compare(a.name, b.name));
+  }, [projects, i18n.language]);
   const [orderedCodingTools, setOrderedCodingTools] = useState(installedCodingTools);
   const [orderedLobsterTools, setOrderedLobsterTools] = useState(installedLobsterTools);
   const presetReorderQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const projectReorderQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [presetsOpen, setPresetsOpen] = useState(true);
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [globalWorkspaceOpen, setGlobalWorkspaceOpen] = useState(true);
@@ -86,7 +88,6 @@ export function Sidebar() {
   }, [installedTools, managedSkills]);
 
   useEffect(() => { setOrderedPresets(presets); }, [presets]);
-  useEffect(() => { setOrderedProjects(projects); }, [projects]);
   useEffect(() => {
     const stored = localStorage.getItem("skills-manager:tool-order");
     const storedOrder: string[] = stored ? JSON.parse(stored) : [];
@@ -126,25 +127,6 @@ export function Sidebar() {
           await api.reorderPresets(reordered.map((s) => s.id));
         } catch {
           await refreshPresets();
-          toast.error(t("common.error"));
-        }
-      });
-  };
-
-  const handleProjectDragEnd = (result: DropResult) => {
-    if (!result.destination || result.destination.index === result.source.index) return;
-    const reordered = [...orderedProjects];
-    const [moved] = reordered.splice(result.source.index, 1);
-    reordered.splice(result.destination.index, 0, moved);
-    setOrderedProjects(reordered);
-
-    projectReorderQueueRef.current = projectReorderQueueRef.current
-      .catch(() => undefined)
-      .then(async () => {
-        try {
-          await api.reorderProjects(reordered.map((p) => p.id));
-        } catch {
-          await refreshProjects();
           toast.error(t("common.error"));
         }
       });
@@ -442,103 +424,81 @@ export function Sidebar() {
           </div>
           {projectsOpen && (
             <>
-              <DragDropContext onDragEnd={handleProjectDragEnd}>
-                <Droppable droppableId="projects">
-                  {(droppableProvided) => (
+              <div className="space-y-0.5">
+                {orderedProjects.map((project) => {
+                  const isActive = location.pathname === `/project/${project.id}`;
+                  const healthIndicator = getSyncHealthIndicator(project.sync_health, project.skill_count);
+                  return (
                     <div
-                      className="space-y-0.5"
-                      ref={droppableProvided.innerRef}
-                      {...droppableProvided.droppableProps}
+                      key={project.id}
+                      className={cn(
+                        "group relative flex items-center rounded-md transition-colors",
+                        isActive ? "bg-surface-active" : "hover:bg-surface-hover"
+                      )}
                     >
-                      {orderedProjects.map((project, index) => {
-                        const isActive = location.pathname === `/project/${project.id}`;
-                        const healthIndicator = getSyncHealthIndicator(project.sync_health, project.skill_count);
-                        return (
-                          <Draggable key={project.id} draggableId={project.id} index={index}>
-                            {(provided) => (
-                              <div
-                                ref={provided.innerRef}
-                                {...provided.draggableProps}
-                                className={cn(
-                                  "group relative flex items-center rounded-md transition-colors",
-                                  isActive ? "bg-surface-active" : "hover:bg-surface-hover"
-                                )}
-                              >
-                                <button
-                                  onClick={() => navigate(`/project/${project.id}`)}
-                                  className={cn(
-                                    "flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[7px] text-left text-[14px] leading-5 outline-none",
-                                    isActive ? "font-medium text-primary" : "text-tertiary group-hover:text-secondary"
-                                  )}
-                                >
-                                  <span
-                                    className={cn(
-                                      "flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[4px] border",
-                                      isActive
-                                        ? project.workspace_type === "linked"
-                                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
-                                          : "border-blue-500/30 bg-blue-500/10 text-blue-500"
-                                        : "border-border bg-surface text-muted group-hover:border-border group-hover:text-tertiary"
-                                    )}
-                                  >
-                                    {project.workspace_type === "linked"
-                                      ? <Link2 className="h-3 w-3" />
-                                      : <FolderOpen className="h-3 w-3" />}
-                                  </span>
-                                  <span className="flex-1 truncate">{project.name}</span>
-                                  <span className="ml-auto flex h-[18px] w-[52px] shrink-0 items-center justify-end gap-2 group-hover:hidden">
-                                    {healthIndicator && (
-                                      <span
-                                        className={cn("h-1.5 w-1.5 shrink-0 rounded-full", healthIndicator.color)}
-                                        title={healthIndicator.title}
-                                      />
-                                    )}
-                                    {project.skill_count > 0 && (
-                                      <span
-                                        className={cn(
-                                          "min-w-[24px] rounded-full px-1.5 text-center text-[12px] font-medium leading-[18px] tabular-nums",
-                                          isActive
-                                            ? "bg-accent-bg text-accent-light"
-                                            : "bg-surface-hover text-muted"
-                                        )}
-                                      >
-                                        {project.skill_count}
-                                      </span>
-                                    )}
-                                  </span>
-                                </button>
-                                <div className={cn(
-                                  "absolute right-1 flex items-center rounded-md invisible opacity-0 transition-opacity group-hover:visible group-hover:opacity-100",
-                                  isActive ? "bg-surface-active" : "bg-surface-hover"
-                                )}>
-                                  <div
-                                    {...provided.dragHandleProps}
-                                    className="rounded-md p-1 text-faint cursor-grab active:cursor-grabbing"
-                                  >
-                                    <GripVertical className="h-3 w-3" />
-                                  </div>
-                                  <button
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setDeleteProjectTarget(project);
-                                    }}
-                                    className="rounded-md p-1 text-faint transition hover:text-red-600 dark:hover:text-red-400"
-                                    title={t("common.delete")}
-                                  >
-                                    <Trash2 className="h-3 w-3" />
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </Draggable>
-                        );
-                      })}
-                      {droppableProvided.placeholder}
+                      <button
+                        onClick={() => navigate(`/project/${project.id}`)}
+                        className={cn(
+                          "flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[7px] text-left text-[14px] leading-5 outline-none",
+                          isActive ? "font-medium text-primary" : "text-tertiary group-hover:text-secondary"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[4px] border",
+                            isActive
+                              ? project.workspace_type === "linked"
+                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
+                                : "border-blue-500/30 bg-blue-500/10 text-blue-500"
+                              : "border-border bg-surface text-muted group-hover:border-border group-hover:text-tertiary"
+                          )}
+                        >
+                          {project.workspace_type === "linked"
+                            ? <Link2 className="h-3 w-3" />
+                            : <FolderOpen className="h-3 w-3" />}
+                        </span>
+                        <span className="flex-1 truncate">{project.name}</span>
+                        <span className="ml-auto flex h-[18px] w-[52px] shrink-0 items-center justify-end gap-2 group-hover:hidden">
+                          {healthIndicator && (
+                            <span
+                              className={cn("h-1.5 w-1.5 shrink-0 rounded-full", healthIndicator.color)}
+                              title={healthIndicator.title}
+                            />
+                          )}
+                          {project.skill_count > 0 && (
+                            <span
+                              className={cn(
+                                "min-w-[24px] rounded-full px-1.5 text-center text-[12px] font-medium leading-[18px] tabular-nums",
+                                isActive
+                                  ? "bg-accent-bg text-accent-light"
+                                  : "bg-surface-hover text-muted"
+                              )}
+                            >
+                              {project.skill_count}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      <div className={cn(
+                        "absolute right-1 flex items-center rounded-md invisible opacity-0 transition-opacity group-hover:visible group-hover:opacity-100",
+                        isActive ? "bg-surface-active" : "bg-surface-hover"
+                      )}>
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setDeleteProjectTarget(project);
+                          }}
+                          className="rounded-md p-1 text-faint transition hover:text-red-600 dark:hover:text-red-400"
+                          title={t("common.delete")}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
-                  )}
-                </Droppable>
-              </DragDropContext>
+                  );
+                })}
+              </div>
               <button
                 onClick={() => setShowAddProject(true)}
                 className="flex items-center gap-2 px-2.5 py-[7px] mt-1 rounded-md text-[14px] leading-5 text-muted hover:text-secondary hover:bg-surface-hover transition-colors w-full outline-none"
