@@ -7,7 +7,7 @@ if [ "$(git branch --show-current)" != custom ] || [ -n "$(git status --porcelai
   exit 1
 fi
 
-for branch in fix/cyrillic-font feat/custom-descriptions feat/ru-localization feat/skill-links feat/sidebar-order feat/library-sorting feat/skill-comparison fix/project-agent-folders fix/library-scroll; do
+for branch in fix/cyrillic-font feat/custom-descriptions feat/ru-localization feat/skill-links feat/sidebar-order feat/library-sorting feat/skill-comparison fix/project-agent-folders fix/library-scroll fix/project-active-agents feat/custom-agent-icons; do
   git merge --no-edit --no-ff "$branch"
 done
 
