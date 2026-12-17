@@ -44,7 +44,7 @@ export function AgentIconPicker({
               key={key}
               type="button"
               onClick={() => onChange(key)}
-              title={key}
+              title={key === "global_agents" ? "Agents" : key === "bb_desktop" ? "BB" : key}
               className={cn(
                 "flex h-8 items-center justify-center overflow-hidden rounded-md border bg-surface p-1 transition-all outline-none",
                 selected

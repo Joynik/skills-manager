@@ -3,6 +3,7 @@ const AGENT_ICON_FILES: Record<string, string> = {
   amp: "amp.svg",
   antigravity: "antigravity.png",
   augment: "augment.svg",
+  bb_desktop: "bb_desktop.png",
   bob: "bob.png",
   claude_code: "claude_code.svg",
   cline: "cline.png",
@@ -20,6 +21,7 @@ const AGENT_ICON_FILES: Record<string, string> = {
   gemini_cli: "gemini_cli.svg",
   github_copilot: "github_copilot.png",
   gitlab_duo: "gitlab_duo.svg",
+  global_agents: "global_agents.svg",
   goose: "goose.png",
   grok: "grok.svg",
   hermes: "hermes.png",
@@ -78,4 +80,12 @@ export function hasAgentIcon(agentKey: string): boolean {
 /** All icon keys available for a user to pick from (e.g. for a custom agent). */
 export function listAgentIconKeys(): string[] {
   return Object.keys(AGENT_ICON_FILES).sort((a, b) => a.localeCompare(b));
+}
+
+export function resolveAgentIconKey(
+  key: string,
+  tools?: readonly { key: string; icon?: string | null; is_custom?: boolean }[],
+): string {
+  const tool = tools?.find(item => item.key === key);
+  return tool?.icon || (tool?.is_custom ? "" : key);
 }
