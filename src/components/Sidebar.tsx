@@ -426,165 +426,6 @@ export function Sidebar() {
         {/* Scrollable section */}
         <div className="px-2.5 flex-1 overflow-y-auto scrollbar-hide min-h-0">
 
-          {/* ── Presets ── */}
-          <div className="mb-1.5 px-2.5 flex items-center gap-1">
-            <button
-              onClick={() => setPresetsOpen((v) => !v)}
-              className="flex min-w-0 flex-1 items-center gap-1 text-left outline-none"
-            >
-              {presetsOpen
-                ? <ChevronDown className="h-3 w-3 shrink-0 text-faint" />
-                : <ChevronRight className="h-3 w-3 shrink-0 text-faint" />}
-              <span className="truncate text-[12px] font-semibold tracking-[0.01em] text-muted whitespace-nowrap">
-                {t("sidebar.presets")}
-              </span>
-            </button>
-          </div>
-          {presetsOpen && (
-            <>
-              <DragDropContext onDragEnd={handleDragEnd}>
-                <Droppable droppableId="presets">
-                  {(droppableProvided) => (
-                    <div
-                      className="space-y-0.5"
-                      ref={droppableProvided.innerRef}
-                      {...droppableProvided.droppableProps}
-                    >
-                      {orderedPresets.map((preset, index) => {
-                        const isActive = viewedPreset?.id === preset.id;
-                        const presetIcon = getPresetIconOption(preset);
-                        const PresetIcon = presetIcon.icon;
-                        return (
-                          <Draggable key={preset.id} draggableId={preset.id} index={index}>
-                            {(provided) => (
-                              <div
-                                ref={provided.innerRef}
-                                {...provided.draggableProps}
-                                className={cn(
-                                  "group relative flex items-center rounded-md transition-colors",
-                                  isActive ? "bg-surface-active" : "hover:bg-surface-hover"
-                                )}
-                              >
-                                <button
-                                  onClick={() => handleSwitchPreset(preset.id)}
-                                  title={preset.description || undefined}
-                                  className={cn(
-                                    "flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[7px] text-left text-[14px] leading-5 outline-none",
-                                    isActive ? "font-medium text-primary" : "text-tertiary group-hover:text-secondary"
-                                  )}
-                                >
-                                  <span
-                                    className={cn(
-                                      "flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[4px] border",
-                                      isActive
-                                        ? `${presetIcon.activeClass} ${presetIcon.colorClass}`
-                                        : "border-border bg-surface text-muted group-hover:border-border group-hover:text-tertiary"
-                                    )}
-                                  >
-                                    <PresetIcon className="h-3 w-3" />
-                                  </span>
-                                  <span className="flex-1 truncate">{preset.name}</span>
-                                  <span className="ml-auto flex h-[18px] w-[32px] shrink-0 items-center justify-end group-hover:hidden">
-                                    {preset.skill_count > 0 && (
-                                      <span
-                                        className={cn(
-                                          "min-w-[18px] rounded-full px-1.5 text-center text-[12px] font-medium leading-[18px] tabular-nums",
-                                          isActive
-                                            ? "bg-accent-bg text-accent-light"
-                                            : "bg-surface-hover text-muted"
-                                        )}
-                                      >
-                                        {preset.skill_count}
-                                      </span>
-                                    )}
-                                  </span>
-                                </button>
-                                <div className={cn(
-                                  "absolute right-1 flex items-center rounded-md invisible opacity-0 transition-opacity group-hover:visible group-hover:opacity-100",
-                                  isActive ? "bg-surface-active" : "bg-surface-hover"
-                                )}>
-                                  <div
-                                    {...provided.dragHandleProps}
-                                    className="rounded-md p-1 text-faint cursor-grab active:cursor-grabbing"
-                                  >
-                                    <GripVertical className="h-3 w-3" />
-                                  </div>
-                                  <button
-                                    onClick={(event) => handleRenameClick(event, preset)}
-                                    className="rounded-md p-1 text-faint transition hover:text-secondary"
-                                    title={t("common.edit")}
-                                  >
-                                    <Pencil className="h-3 w-3" />
-                                  </button>
-                                  <button
-                                    onClick={(event) => handleDeleteClick(event, preset)}
-                                    className="rounded-md p-1 text-faint transition hover:text-red-600 dark:hover:text-red-400"
-                                    title={t("common.delete")}
-                                  >
-                                    <Trash2 className="h-3 w-3" />
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </Draggable>
-                        );
-                      })}
-                      {droppableProvided.placeholder}
-                    </div>
-                  )}
-                </Droppable>
-              </DragDropContext>
-              <button
-                onClick={() => setShowCreate(true)}
-                className="flex items-center gap-2 px-2.5 py-[7px] mt-1 rounded-md text-[14px] leading-5 text-muted hover:text-secondary hover:bg-surface-hover transition-colors w-full outline-none"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                {t("sidebar.newPreset")}
-              </button>
-            </>
-          )}
-
-          {/* Divider */}
-          <div className="mx-0.5 mt-3.5 mb-2.5 border-t border-border-subtle" />
-
-          {renderToolGroup({
-            category: "coding",
-            headingLabel: t("sidebar.globalWorkspace"),
-            allAgentsLabel: t("globalWorkspace.allAgents"),
-            emptyLabel: t("globalWorkspace.noAgents"),
-            basePath: "/global-workspace",
-            droppableId: "global-workspace-tools",
-            tools: orderedCodingTools,
-            isOpen: globalWorkspaceOpen,
-            onToggle: () => setGlobalWorkspaceOpen((v) => !v),
-            // Always show the Global Workspace section (even when empty) so users
-            // with no detected coding agents still see the "All Agents" entry.
-            hideWhenEmpty: false,
-          })}
-
-          {installedLobsterTools.length > 0 && (
-            <>
-              {/* Divider */}
-              <div className="mx-0.5 mt-3.5 mb-2.5 border-t border-border-subtle" />
-
-              {renderToolGroup({
-                category: "lobster",
-                headingLabel: t("sidebar.lobsterAgents"),
-                allAgentsLabel: t("lobsterWorkspace.allAgents"),
-                emptyLabel: t("lobsterWorkspace.noAgents"),
-                basePath: "/lobster-workspace",
-                droppableId: "lobster-workspace-tools",
-                tools: orderedLobsterTools,
-                isOpen: lobsterWorkspaceOpen,
-                onToggle: () => setLobsterWorkspaceOpen((v) => !v),
-                hideWhenEmpty: true,
-              })}
-            </>
-          )}
-
-          {/* Divider */}
-          <div className="mx-0.5 mt-3.5 mb-2.5 border-t border-border-subtle" />
-
           {/* ── Projects ── */}
           <div className="mb-1.5 px-2.5 flex items-center gap-1">
             <button
@@ -704,6 +545,165 @@ export function Sidebar() {
               >
                 <Plus className="w-3.5 h-3.5" />
                 {t("sidebar.addProject")}
+              </button>
+            </>
+          )}
+
+          {/* Divider */}
+          <div className="mx-0.5 mt-3.5 mb-2.5 border-t border-border-subtle" />
+
+          {renderToolGroup({
+            category: "coding",
+            headingLabel: t("sidebar.globalWorkspace"),
+            allAgentsLabel: t("globalWorkspace.allAgents"),
+            emptyLabel: t("globalWorkspace.noAgents"),
+            basePath: "/global-workspace",
+            droppableId: "global-workspace-tools",
+            tools: orderedCodingTools,
+            isOpen: globalWorkspaceOpen,
+            onToggle: () => setGlobalWorkspaceOpen((v) => !v),
+            // Always show the Global Workspace section (even when empty) so users
+            // with no detected coding agents still see the "All Agents" entry.
+            hideWhenEmpty: false,
+          })}
+
+          {installedLobsterTools.length > 0 && (
+            <>
+              {/* Divider */}
+              <div className="mx-0.5 mt-3.5 mb-2.5 border-t border-border-subtle" />
+
+              {renderToolGroup({
+                category: "lobster",
+                headingLabel: t("sidebar.lobsterAgents"),
+                allAgentsLabel: t("lobsterWorkspace.allAgents"),
+                emptyLabel: t("lobsterWorkspace.noAgents"),
+                basePath: "/lobster-workspace",
+                droppableId: "lobster-workspace-tools",
+                tools: orderedLobsterTools,
+                isOpen: lobsterWorkspaceOpen,
+                onToggle: () => setLobsterWorkspaceOpen((v) => !v),
+                hideWhenEmpty: true,
+              })}
+            </>
+          )}
+
+          {/* Divider */}
+          <div className="mx-0.5 mt-3.5 mb-2.5 border-t border-border-subtle" />
+
+          {/* ── Presets ── */}
+          <div className="mb-1.5 px-2.5 flex items-center gap-1">
+            <button
+              onClick={() => setPresetsOpen((v) => !v)}
+              className="flex min-w-0 flex-1 items-center gap-1 text-left outline-none"
+            >
+              {presetsOpen
+                ? <ChevronDown className="h-3 w-3 shrink-0 text-faint" />
+                : <ChevronRight className="h-3 w-3 shrink-0 text-faint" />}
+              <span className="truncate text-[12px] font-semibold tracking-[0.01em] text-muted whitespace-nowrap">
+                {t("sidebar.presets")}
+              </span>
+            </button>
+          </div>
+          {presetsOpen && (
+            <>
+              <DragDropContext onDragEnd={handleDragEnd}>
+                <Droppable droppableId="presets">
+                  {(droppableProvided) => (
+                    <div
+                      className="space-y-0.5"
+                      ref={droppableProvided.innerRef}
+                      {...droppableProvided.droppableProps}
+                    >
+                      {orderedPresets.map((preset, index) => {
+                        const isActive = viewedPreset?.id === preset.id;
+                        const presetIcon = getPresetIconOption(preset);
+                        const PresetIcon = presetIcon.icon;
+                        return (
+                          <Draggable key={preset.id} draggableId={preset.id} index={index}>
+                            {(provided) => (
+                              <div
+                                ref={provided.innerRef}
+                                {...provided.draggableProps}
+                                className={cn(
+                                  "group relative flex items-center rounded-md transition-colors",
+                                  isActive ? "bg-surface-active" : "hover:bg-surface-hover"
+                                )}
+                              >
+                                <button
+                                  onClick={() => handleSwitchPreset(preset.id)}
+                                  title={preset.description || undefined}
+                                  className={cn(
+                                    "flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[7px] text-left text-[14px] leading-5 outline-none",
+                                    isActive ? "font-medium text-primary" : "text-tertiary group-hover:text-secondary"
+                                  )}
+                                >
+                                  <span
+                                    className={cn(
+                                      "flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[4px] border",
+                                      isActive
+                                        ? `${presetIcon.activeClass} ${presetIcon.colorClass}`
+                                        : "border-border bg-surface text-muted group-hover:border-border group-hover:text-tertiary"
+                                    )}
+                                  >
+                                    <PresetIcon className="h-3 w-3" />
+                                  </span>
+                                  <span className="flex-1 truncate">{preset.name}</span>
+                                  <span className="ml-auto flex h-[18px] w-[32px] shrink-0 items-center justify-end group-hover:hidden">
+                                    {preset.skill_count > 0 && (
+                                      <span
+                                        className={cn(
+                                          "min-w-[18px] rounded-full px-1.5 text-center text-[12px] font-medium leading-[18px] tabular-nums",
+                                          isActive
+                                            ? "bg-accent-bg text-accent-light"
+                                            : "bg-surface-hover text-muted"
+                                        )}
+                                      >
+                                        {preset.skill_count}
+                                      </span>
+                                    )}
+                                  </span>
+                                </button>
+                                <div className={cn(
+                                  "absolute right-1 flex items-center rounded-md invisible opacity-0 transition-opacity group-hover:visible group-hover:opacity-100",
+                                  isActive ? "bg-surface-active" : "bg-surface-hover"
+                                )}>
+                                  <div
+                                    {...provided.dragHandleProps}
+                                    className="rounded-md p-1 text-faint cursor-grab active:cursor-grabbing"
+                                  >
+                                    <GripVertical className="h-3 w-3" />
+                                  </div>
+                                  <button
+                                    onClick={(event) => handleRenameClick(event, preset)}
+                                    className="rounded-md p-1 text-faint transition hover:text-secondary"
+                                    title={t("common.edit")}
+                                  >
+                                    <Pencil className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    onClick={(event) => handleDeleteClick(event, preset)}
+                                    className="rounded-md p-1 text-faint transition hover:text-red-600 dark:hover:text-red-400"
+                                    title={t("common.delete")}
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </Draggable>
+                        );
+                      })}
+                      {droppableProvided.placeholder}
+                    </div>
+                  )}
+                </Droppable>
+              </DragDropContext>
+              <button
+                onClick={() => setShowCreate(true)}
+                className="flex items-center gap-2 px-2.5 py-[7px] mt-1 rounded-md text-[14px] leading-5 text-muted hover:text-secondary hover:bg-surface-hover transition-colors w-full outline-none"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {t("sidebar.newPreset")}
               </button>
             </>
           )}
