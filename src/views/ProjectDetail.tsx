@@ -1362,7 +1362,7 @@ export function ProjectDetail() {
                         <ProjectAgentDots
                           assignedAgents={assignedAgents}
                           targets={exportTargets}
-                          limit={4}
+                          limit={6}
                           size="sm"
                           onToggle={(agentKey, enabled) => handleToggleDetailAgent(skill, agentKey, enabled)}
                           pendingKey={
@@ -1507,7 +1507,7 @@ export function ProjectDetail() {
                   <ProjectAgentDots
                     assignedAgents={assignedAgents}
                     targets={exportTargets}
-                    limit={4}
+                    limit={6}
                     size="sm"
                     onToggle={
                       isMultiSelect
