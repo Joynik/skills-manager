@@ -1579,6 +1579,7 @@ export function Settings() {
                     { value: "en", label: "English" },
                     { value: "es", label: "Español" },
                     { value: "ko", label: "한국어" },
+                    { value: "ru", label: "Русский" },
                   ].map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
@@ -1681,7 +1682,7 @@ export function Settings() {
                   {t("settings.autoUpdate.intervalDesc")}
                   {autoUpdateLastRun
                     ? ` · ${t("settings.autoUpdate.lastRun", {
-                        time: new Date(autoUpdateLastRun).toLocaleString(),
+                        time: new Date(autoUpdateLastRun).toLocaleString(i18n.language),
                       })}`
                     : ""}
                 </p>
