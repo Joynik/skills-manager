@@ -1,0 +1,11 @@
+{
+  "mySkills": {
+    "editDescription": "Изменить описание",
+    "editCustomDescription": "Изменить краткое описание",
+    "deleteCustomDescription": "Удалить краткое описание"
+  },
+  "settings": {
+    "customSkillDescriptions": "Свои краткие описания",
+    "customSkillDescriptionsDesc": "Редактируйте краткие описания в библиотеке. Они появятся в библиотеке, проектах, списках агентов и палитре команд."
+  }
+}
