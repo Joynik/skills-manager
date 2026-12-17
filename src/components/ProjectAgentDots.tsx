@@ -62,6 +62,7 @@ export function ProjectAgentDots({
   for (const agentKey of assignedAgents) {
     if (availableKeys.has(agentKey)) continue;
     const known = targets.find((t) => t.key === agentKey);
+    if (known && !known.enabled) continue;
     dots.push({
       key: agentKey,
       displayName: known?.display_name || agentDisplayNames[agentKey] || agentKey,
@@ -104,7 +105,8 @@ export function ProjectAgentDots({
   return (
     <div className={cn("flex items-center gap-[2px]", onToggle && expanded && "max-w-[160px] flex-wrap", className)}>
       {visible.map((dot) => {
-        const useIcon = hasAgentIcon(dot.key);
+        const displayKey = targets.find(t => t.key === dot.key)?.display_key ?? dot.key;
+        const useIcon = hasAgentIcon(displayKey);
         const isPending = pendingKey === dot.key;
         const interactive = !!onToggle && !isPending;
         const title = `${dot.displayName}${stateTitle[dot.state]}${onToggle ? clickHint[dot.state] : ""}`;
@@ -119,7 +121,7 @@ export function ProjectAgentDots({
           <Loader2 className="h-3 w-3 animate-spin text-muted" />
         ) : useIcon ? (
           <AgentIcon
-            agentKey={dot.key}
+            agentKey={displayKey}
             className="h-full w-full rounded-[4px] border-0 bg-transparent"
           />
         ) : (

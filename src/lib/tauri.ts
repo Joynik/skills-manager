@@ -176,6 +176,7 @@ export interface Project {
 }
 
 export interface ProjectAgentTarget {
+  display_key?: string;
   key: string;
   display_name: string;
   enabled: boolean;
