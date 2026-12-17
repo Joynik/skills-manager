@@ -939,8 +939,6 @@
   "comparison": {
     "inventory": "The folders differ. Project files: {{project}}. Library files: {{library}}.",
     "loss": "Replacing the folder will overwrite matching files and remove files found only at the destination ({{files}}).",
-    "mainHint": "Copying only SKILL.md preserves all other files. Check that any referenced files exist.",
-    "mainOnly": "Only SKILL.md",
     "replaceAll": "Replace folder",
     "title": "Compare copies",
     "open": "Compare project and library copies",

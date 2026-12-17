@@ -443,23 +443,7 @@ fn checked_pair(
     Ok((skill.clone(), center.clone()))
 }
 
-fn copy_main(source: &Path, destination: &Path) -> Result<(), AppError> {
-    use std::io::Write;
-    let src = source.join("SKILL.md");
-    let dst = destination.join("SKILL.md");
-    let meta = fs::symlink_metadata(&dst)?;
-    if !meta.is_file() || !fs::symlink_metadata(&src)?.is_file() {
-        return Err(AppError::invalid_input("Expected regular SKILL.md files"));
-    }
-    let mut tmp = tempfile::NamedTempFile::new_in(destination)?;
-    tmp.write_all(&fs::read(src)?)?;
-    tmp.as_file().set_permissions(meta.permissions())?;
-    tmp.persist(dst).map_err(|err| err.error)?;
-    Ok(())
-}
-
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn replace_project_package(
     store: State<'_, Arc<SkillStore>>,
     project_id: String,
@@ -468,7 +452,6 @@ pub async fn replace_project_package(
     center_id: String,
     snapshot: String,
     to_center: bool,
-    main_only: bool,
 ) -> Result<(), AppError> {
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -496,34 +479,12 @@ pub async fn replace_project_package(
         {
             return Err(AppError::invalid_input("Cannot replace a linked package"));
         }
-        if !main_only {
-            return if to_center {
-                import_project_skill_locked(&store, project_id, skill_relative_path, agent, true)
-                    .map(|_| ())
-            } else {
-                replace_project_copy(&store, &project_id, &skill_relative_path, &agent, true)
-            };
-        }
         if to_center {
-            copy_main(project, library)?;
-            let hash = crate::core::content_hash::hash_directory(library).map_err(AppError::io)?;
-            let meta = crate::core::skill_metadata::parse_skill_md(library);
-            store
-                .update_skill_after_install(
-                    &center.id,
-                    &center.name,
-                    meta.description.as_deref(),
-                    center.source_revision.as_deref(),
-                    center.remote_revision.as_deref(),
-                    Some(&hash),
-                    "local_only",
-                )
-                .map_err(AppError::db)?;
-            sync_metadata::write_all_from_db_unlocked(&store).map_err(AppError::io)?;
+            import_project_skill_locked(&store, project_id, skill_relative_path, agent, true)
+                .map(|_| ())
         } else {
-            copy_main(library, project)?;
+            replace_project_copy(&store, &project_id, &skill_relative_path, &agent, true)
         }
-        Ok(())
     })
     .await?
 }
@@ -546,39 +507,6 @@ mod tests {
             project,
             sample_managed_skill(c.to_string_lossy().into(), None, 0),
         )
-    }
-
-    #[test]
-    fn main_only_preserves_extra_files_in_both_directions() {
-        let tmp = tempdir().unwrap();
-        let (p, c) = pair(tmp.path());
-        let project = Path::new(&p.path);
-        let library = Path::new(&c.central_path);
-        fs::write(library.join("extra"), "protected").unwrap();
-        fs::write(project.join("SKILL.md"), "local").unwrap();
-        let before = compare(None, &p, &c, true).unwrap();
-        assert_eq!(before.status, "package");
-        assert_eq!(before.center_only_files, 1);
-        copy_main(project, library).unwrap();
-        assert_eq!(
-            fs::read_to_string(library.join("SKILL.md")).unwrap(),
-            "local"
-        );
-        assert_eq!(
-            fs::read_to_string(library.join("extra")).unwrap(),
-            "protected"
-        );
-        assert_ne!(
-            compare(None, &p, &c, true).unwrap().snapshot,
-            before.snapshot
-        );
-        fs::write(library.join("SKILL.md"), "library").unwrap();
-        copy_main(library, project).unwrap();
-        assert!(!project.join("extra").exists());
-        assert_eq!(
-            fs::read_to_string(project.join("SKILL.md")).unwrap(),
-            "library"
-        );
     }
 
     #[test]
