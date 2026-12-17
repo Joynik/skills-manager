@@ -1014,6 +1014,7 @@ pub fn run() {
             commands::tools::set_custom_tool_icon,
             commands::tools::remove_custom_tool,
             // Skills
+            commands::skills::get_skill_targets,
             commands::skills::get_managed_skills,
             commands::skills::get_skills_for_preset,
             commands::skills::get_skill_document,

@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("../components/SkillDetailPanel", () => ({ SkillDetailPanel: () => null }));
-vi.mock("../context/AppContext", () => ({ useApp: () => app }));
+vi.mock("../context/AppContext", () => ({ useApp: () => app, useOptionalApp: () => app }));
 
 const skills: ManagedSkill[] = ["alpha", "beta"].map((id) => ({
   id, name: id, description: id, source_type: "git", source_ref: "https://example.com/skills",
@@ -24,7 +24,7 @@ const app = {
   viewedPreset: { id: "preset", name: "Test" }, activePreset: { id: "preset" },
   managedSkills: skills, tools: [], projects: [], detailSkillId: null,
   openSkillDetailById: mocks.openDetail, closeSkillDetail: vi.fn(),
-  refreshPresets: vi.fn(), refreshManagedSkills: vi.fn(), refreshTools: vi.fn(), refreshProjects: vi.fn(),
+  refreshSkillTargets: vi.fn(), refreshPresets: vi.fn(), refreshManagedSkills: vi.fn(), refreshTools: vi.fn(), refreshProjects: vi.fn(),
 };
 
 beforeEach(() => {
@@ -103,4 +103,40 @@ describe.each(["grid", "list"] as const)("MySkills %s accessibility", (mode) => 
     expect(mocks.invoke).toHaveBeenCalledWith("reorder_preset_skills", { presetId: "preset", skillIds: ["beta", "alpha"] });
     expect(mocks.openDetail).not.toHaveBeenCalled();
   });
+});
+
+it.each(["list", "grid"] as const)("keeps the %s position when toggling an agent", async mode => {
+  const original = app.tools;
+  const previousSkills = app.managedSkills;
+  if (mode === "grid") {
+    app.managedSkills = skills.map(skill => ({ ...skill, targets: [{
+      id: "target", skill_id: skill.id, tool: "pi", target_path: "/fixture/pi",
+      mode: "copy", status: "ok", synced_at: null,
+    }] }));
+  }
+  Object.assign(app, { tools: [{ key: "pi", installed: true, enabled: true, display_name: "Pi" }] });
+  try {
+    const node = await render(mode);
+    node.setAttribute("data-page-scroll", "");
+    node.scrollTop = 820;
+    const button = node.querySelector<HTMLButtonElement>('button[title^="Pi"]')!;
+    app.refreshSkillTargets.mockImplementationOnce(() => { node.scrollTop = 0; });
+    await act(async () => button.click());
+    expect(mocks.invoke).toHaveBeenCalledWith(
+      mode === "grid" ? "unsync_skill_from_tool" : "sync_skill_to_tool",
+      { skillId: "alpha", tool: "pi" }
+    );
+    expect(app.refreshSkillTargets).toHaveBeenCalledWith("alpha");
+    expect(app.refreshManagedSkills).not.toHaveBeenCalled();
+    expect(node.scrollTop).toBe(820);
+    expect(button.isConnected).toBe(true);
+    mocks.invoke.mockRejectedValueOnce(new Error("sync failed"));
+    await act(async () => button.click());
+    expect(app.refreshSkillTargets).toHaveBeenCalledTimes(2);
+    expect(button.disabled).toBe(false);
+    expect(node.scrollTop).toBe(820);
+  } finally {
+    app.tools = original;
+    app.managedSkills = previousSkills;
+  }
 });

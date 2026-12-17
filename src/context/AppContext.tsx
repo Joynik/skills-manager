@@ -28,6 +28,7 @@ interface AppState {
   refreshPresets: () => Promise<void>;
   refreshTools: () => Promise<void>;
   refreshManagedSkills: () => Promise<void>;
+  refreshSkillTargets: (skillId: string) => Promise<void>;
   refreshProjects: () => Promise<void>;
   setViewedPresetId: (id: string) => void;
   applyPresetToDefault: (id: string) => Promise<void>;
@@ -143,6 +144,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Managed skill changes affect project sync health badges
     refreshProjects();
   }, [setTranslatedError, refreshProjects]);
+
+  const refreshSkillTargets = useCallback(async (skillId: string) => {
+    try {
+      const targets = await api.getSkillTargets(skillId);
+      setManagedSkills(current => current.map(skill =>
+        skill.id === skillId ? { ...skill, targets } : skill
+      ));
+    } catch {
+      await refreshManagedSkills();
+    }
+  }, [refreshManagedSkills]);
 
   const refreshAppData = useCallback(async () => {
     setLoading(true);
@@ -465,6 +477,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         refreshPresets,
         refreshTools,
         refreshManagedSkills,
+        refreshSkillTargets,
         refreshProjects,
         setViewedPresetId,
         applyPresetToDefault: handleApplyPresetToDefault,
