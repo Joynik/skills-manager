@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   LayoutGrid,
@@ -162,6 +162,7 @@ export function MySkills() {
     customDescriptions,
     refreshPresets,
     refreshManagedSkills,
+    refreshSkillTargets,
     refreshTools,
     detailSkillId,
     openSkillDetailById,
@@ -222,10 +223,12 @@ export function MySkills() {
   useEffect(() => {
     if (!viewedPreset || sort !== "preset") return;
     let current = true;
-    setPresetSkillOrder([]);
+    // Keep the current order visible while refreshing agent targets.
     api.getPresetSkillOrder(viewedPreset.id).then(ids => {
       if (current) setPresetSkillOrder(ids);
-    }).catch(() => {});
+    }).catch(() => {
+      if (current) setPresetSkillOrder([]);
+    });
     return () => { current = false; };
   }, [viewedPreset, skills, sort]);
 
@@ -610,9 +613,19 @@ export function MySkills() {
     }
   };
 
+  const libraryPage = useRef<HTMLDivElement>(null);
+  const savedScroll = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (savedScroll.current === null) return;
+    const viewport = libraryPage.current?.closest<HTMLElement>("[data-page-scroll]");
+    if (viewport && viewport.scrollTop === 0) viewport.scrollTop = savedScroll.current;
+    if (!togglingTarget) savedScroll.current = null;
+  }, [skills, togglingTarget]);
+
   const handleToggleSkillTarget = useCallback(
     async (skill: ManagedSkill, toolKey: string, enabled: boolean) => {
       if (togglingTarget) return;
+      savedScroll.current = libraryPage.current?.closest<HTMLElement>("[data-page-scroll]")?.scrollTop ?? null;
       setTogglingTarget({ skillId: skill.id, tool: toolKey });
       const displayName = getToolDisplayName(toolKey, tools);
       try {
@@ -623,15 +636,14 @@ export function MySkills() {
           await api.unsyncSkillFromTool(skill.id, toolKey);
           toast.success(t("mySkills.targetUninstalled", { name: skill.name, agent: displayName }));
         }
-        await refreshManagedSkills();
       } catch (error: unknown) {
         toast.error(getErrorMessage(error, t("common.error")));
-        await refreshManagedSkills();
       } finally {
+        await refreshSkillTargets(skill.id);
         setTogglingTarget(null);
       }
     },
-    [togglingTarget, tools, t, refreshManagedSkills]
+    [togglingTarget, tools, t, refreshSkillTargets]
   );
 
   const scheduleRefreshAfterDelete = useCallback(() => {
@@ -1278,7 +1290,7 @@ export function MySkills() {
   };
 
   return (
-    <div className="app-page">
+    <div ref={libraryPage} className="app-page">
       <div className="app-page-header pr-2 pb-1 flex items-center justify-between gap-3">
         <h1 className="app-page-title flex items-center gap-2">
           {t("mySkills.title")}

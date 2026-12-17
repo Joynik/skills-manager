@@ -266,6 +266,9 @@ export const removeCustomTool = (key: string) =>
 export const setCustomSkillDescription = (skillId: string, description: string | null) =>
   invoke<void>("set_custom_skill_description", { skillId, description });
 
+export const getSkillTargets = (skillId: string) =>
+  invoke<SkillTarget[]>("get_skill_targets", { skillId });
+
 export const getManagedSkills = () =>
   invoke<ManagedSkill[]>("get_managed_skills");
 

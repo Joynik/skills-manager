@@ -364,6 +364,31 @@ impl Drop for CancelRegistrationGuard {
 
 static GET_MANAGED_SKILLS_FIRST_CALL: AtomicBool = AtomicBool::new(true);
 
+fn target_dto(target: &SkillTargetRecord) -> TargetDto {
+    TargetDto {
+        id: target.id.clone(),
+        skill_id: target.skill_id.clone(),
+        tool: target.tool.clone(),
+        target_path: target.target_path.clone(),
+        mode: target.mode.clone(),
+        status: target.status.clone(),
+        synced_at: target.synced_at,
+    }
+}
+
+#[tauri::command]
+pub async fn get_skill_targets(
+    store: State<'_, Arc<SkillStore>>,
+    skill_id: String,
+) -> Result<Vec<TargetDto>, AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let targets = store.get_targets_for_skill(&skill_id).map_err(AppError::db)?;
+        Ok(targets.iter().map(target_dto).collect())
+    })
+    .await?
+}
+
 #[tauri::command]
 pub async fn get_managed_skills(
     store: State<'_, Arc<SkillStore>>,
@@ -2311,15 +2336,7 @@ fn managed_skill_to_dto(
     let targets = all_targets
         .iter()
         .filter(|target| target.skill_id == skill.id)
-        .map(|target| TargetDto {
-            id: target.id.clone(),
-            skill_id: target.skill_id.clone(),
-            tool: target.tool.clone(),
-            target_path: target.target_path.clone(),
-            mode: target.mode.clone(),
-            status: target.status.clone(),
-            synced_at: target.synced_at,
-        })
+        .map(target_dto)
         .collect();
 
     let preset_ids = store.get_scenarios_for_skill(&skill.id).unwrap_or_default();
