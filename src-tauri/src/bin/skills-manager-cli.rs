@@ -392,8 +392,7 @@ enum ProjectsCommand {
         #[arg(long = "agent", value_name = "AGENT")]
         agent: Option<String>,
     },
-    /// Register a project directory. Creates .claude/skills and
-    /// .claude/skills-disabled inside it, as the app does.
+    /// Register a project without creating agent directories.
     Add {
         path: PathBuf,
         #[arg(long)]
@@ -3641,12 +3640,6 @@ fn show_project(
 
 fn add_project(store: &SkillStore, path: &Path, dry_run: bool) -> anyhow::Result<ProjectAddReport> {
     let record = project_cmd::prepare_project_record(store, path).map_err(map_app_err)?;
-    let claude = Path::new(&record.path).join(".claude");
-    let created_dirs: Vec<String> = [claude.join("skills"), claude.join("skills-disabled")]
-        .into_iter()
-        .filter(|dir| !dir.is_dir())
-        .map(|dir| dir.to_string_lossy().to_string())
-        .collect();
     let project_id = if dry_run {
         None
     } else {
@@ -3663,7 +3656,7 @@ fn add_project(store: &SkillStore, path: &Path, dry_run: bool) -> anyhow::Result
         project_id,
         name: record.name,
         path: record.path,
-        created_dirs,
+        created_dirs: Vec::new(),
     })
 }
 
@@ -5161,7 +5154,7 @@ mod project_tests {
         fs::create_dir_all(&fresh).unwrap();
         let report = add_project(&fx.store, &fresh, true).unwrap();
         assert!(report.project_id.is_none());
-        assert_eq!(report.created_dirs.len(), 2);
+        assert!(report.created_dirs.is_empty());
         assert!(!fresh.join(".claude").exists());
         assert_eq!(fx.store.get_all_projects().unwrap().len(), 1);
 

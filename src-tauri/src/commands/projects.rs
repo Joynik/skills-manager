@@ -354,6 +354,46 @@ fn remove_workspace_skill_target(path: &Path) -> Result<(), AppError> {
     sync_engine::remove_target(path).map_err(AppError::io)
 }
 
+// Only prune project-local agent directories. Never follow a symlink or
+// climb into the project itself. remove_dir fails safely for nonempty paths.
+fn prune_project_dirs(record: &ProjectRecord, root: &Path, target: &Path) {
+    if record.workspace_type == "linked" {
+        return;
+    }
+    let project = Path::new(&record.path);
+    let Some(agent) = root.parent() else { return };
+    if agent.parent() != Some(project)
+        || !agent.file_name().and_then(|s| s.to_str())
+            .is_some_and(|name| name.starts_with('.') && name != ".git" && name != "..")
+        || agent.is_symlink()
+        || !matches!(root.file_name().and_then(|s| s.to_str()), Some("skills" | "skills-disabled"))
+    {
+        return;
+    }
+    let Some(parent) = target.parent() else { return };
+    let Ok(relative) = parent.strip_prefix(agent) else { return };
+    let mut path = agent.to_path_buf();
+    for component in relative.components() {
+        if !matches!(component, std::path::Component::Normal(_)) {
+            return;
+        }
+        path.push(component);
+        if path.is_symlink() {
+            return;
+        }
+    }
+    if parent.starts_with(root) {
+        cleanup_empty_dirs_up_to(parent, root);
+    }
+    for name in ["skills", "skills-disabled"] {
+        let dir = agent.join(name);
+        if !dir.is_symlink() {
+            let _ = std::fs::remove_dir(dir);
+        }
+    }
+    let _ = std::fs::remove_dir(agent);
+}
+
 // Walks upward from `start`, removing each empty directory until reaching
 // (and including) `root`. Stops at the first non-empty directory or any
 // other error. `fs::remove_dir` only succeeds on empty directories, so this
@@ -770,12 +810,6 @@ fn stored_project_path(canonical: &Path, absolute_input: &Path) -> PathBuf {
 
 pub fn add_project_internal(store: &SkillStore, path: String) -> Result<ProjectDto, AppError> {
     let record = prepare_project_record(store, Path::new(&path))?;
-    let claude_dir = Path::new(&record.path).join(".claude");
-
-    // Support initializing an empty project directory as a managed project.
-    std::fs::create_dir_all(claude_dir.join("skills"))?;
-    std::fs::create_dir_all(claude_dir.join("skills-disabled"))?;
-
     store.insert_project(&record).map_err(AppError::db)?;
     let all_managed = store.get_all_skills().map_err(AppError::db)?;
     let configs = agent_skill_configs(&store);
@@ -1432,7 +1466,10 @@ pub async fn toggle_project_skill(
             AppError::invalid_input("This workspace does not support disabling skills")
         })?;
 
-        set_project_skill_enabled_state(&skills_dir, &disabled_dir, &skill_relative_path, enabled)
+        set_project_skill_enabled_state(&skills_dir, &disabled_dir, &skill_relative_path, enabled)?;
+        let old_root = if enabled { &disabled_dir } else { &skills_dir };
+        prune_project_dirs(&record, old_root, &old_root.join(skill_relative_path));
+        Ok(())
     })
     .await?
 }
@@ -1494,6 +1531,7 @@ pub fn delete_project_skill_internal(
         ensure_removable(store, &record, &target)?;
     }
     remove_workspace_skill_target(&target)?;
+    prune_project_dirs(&record, &target_root, &target);
     Ok(())
 }
 
@@ -1518,7 +1556,9 @@ pub fn remove_planned_project_copy(
     if !force {
         ensure_removable(store, &record, &path)?;
     }
-    remove_workspace_skill_target(&path)
+    remove_workspace_skill_target(&path)?;
+    prune_project_dirs(&record, &root, &path);
+    Ok(())
 }
 
 /// Refuse unless what sits at `target` is a scanned project skill whose
@@ -2820,7 +2860,7 @@ mod add_project_tests {
     use tempfile::tempdir;
 
     #[test]
-    fn add_project_creates_skill_roots_and_stores_the_canonical_path() {
+    fn add_project_keeps_directory_empty_and_stores_the_canonical_path() {
         let tmp = tempdir().unwrap();
         let project_dir = tmp.path().join("repo");
         fs::create_dir(&project_dir).unwrap();
@@ -2831,8 +2871,7 @@ mod add_project_tests {
         let canonical = dunce::canonicalize(&project_dir).unwrap();
         assert_eq!(dto.path, canonical.to_string_lossy());
         assert_eq!(dto.name, "repo");
-        assert!(project_dir.join(".claude/skills").is_dir());
-        assert!(project_dir.join(".claude/skills-disabled").is_dir());
+        assert!(fs::read_dir(&project_dir).unwrap().next().is_none());
         assert_eq!(store.get_all_projects().unwrap().len(), 1);
     }
 
@@ -3181,6 +3220,32 @@ mod project_plan_tests {
     /// Without force, a project-only skill (nothing in the library holds its
     /// content) cannot be deleted through the shared path.
     #[test]
+    fn removing_last_copy_prunes_only_empty_agent_dirs() {
+        let fx = fixture(&["claude_code"]);
+        let agent = fx.repo.join(".claude");
+        write_skill(&agent.join("skills/demo"), "demo", "# Demo");
+        write_skill(&agent.join("skills-disabled/other"), "other", "# Other");
+        let remove = |name: &str| {
+            delete_project_skill_internal(
+                &fx.store, fx.project_id.clone(), name.into(), "claude_code".into(), true,
+            ).unwrap();
+        };
+        remove("demo");
+        assert!(!agent.join("skills").exists());
+        assert!(agent.join("skills-disabled/other/SKILL.md").exists());
+        fs::write(agent.join(".keep"), "mine").unwrap();
+        remove("other");
+        assert!(!agent.join("skills-disabled").exists());
+        assert!(agent.join(".keep").is_file());
+        fs::remove_file(agent.join(".keep")).unwrap();
+        fs::create_dir_all(agent.join("skills-disabled")).unwrap();
+        write_skill(&agent.join("skills/demo"), "demo", "# Demo");
+        remove("demo");
+        assert!(!agent.exists());
+        assert!(fx.repo.exists());
+    }
+
+    #[test]
     fn delete_without_force_refuses_a_project_only_skill() {
         let fx = fixture(&["claude_code"]);
         write_skill(&fx.repo.join(".claude/skills/mine"), "mine", "# Mine");
@@ -3253,6 +3318,7 @@ mod project_plan_tests {
         let fx = fixture(&["claude_code"]);
         let demo = library_skill(&fx, "s-demo", "demo", "# Demo");
         let skills = fx.repo.join(".claude/skills");
+        fs::create_dir_all(&skills).unwrap();
         let link = skills.join("demo");
 
         for (label, body) in [("different", "# Someone else's demo"), ("identical", "# Demo")] {

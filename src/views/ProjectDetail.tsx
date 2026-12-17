@@ -45,7 +45,7 @@ import { PresetBar } from "../components/PresetBar";
 import { SkillMarkdown } from "../components/SkillMarkdown";
 import { DocumentDiffViewer } from "../components/DocumentDiffViewer";
 import { getTagActiveColor, getTagColor, pruneStaleTagFilters, UNTAGGED_FILTER } from "../lib/skillTags";
-import { enabledInstalledAgentKeys, getDefaultExportAgents } from "../lib/exportAgents";
+import { projectExportAgents } from "../lib/exportAgents";
 import { cn, compactHomePath } from "../utils";
 import * as api from "../lib/tauri";
 import type { ProjectSkill, ManagedSkill, ProjectAgentTarget } from "../lib/tauri";
@@ -240,6 +240,7 @@ export function ProjectDetail() {
 
   useEffect(() => {
     let cancelled = false;
+    setProjectAgentTargets([]);
     const loadProjectAgentTargets = async () => {
       if (!id) return;
       try {
@@ -361,10 +362,7 @@ export function ProjectDetail() {
     escapeEnabled: !comparison && !replacement && !batchTagDialogOpen && !batchDeleteConfirm,
   });
 
-  const exportTargets = useMemo(() => {
-    if (projectAgentTargets.length > 0) return projectAgentTargets;
-    return [{ key: "claude_code", display_name: "Claude Code", enabled: true, installed: true, is_custom: false }];
-  }, [projectAgentTargets]);
+  const exportTargets = projectAgentTargets;
 
   const projectSkillDirNamesByAgent = useMemo(() => {
     const map: Record<string, string[]> = {};
@@ -404,12 +402,12 @@ export function ProjectDetail() {
     [projectPresetVariants]
   );
 
-  const selectedExportAgents = useMemo(() => getDefaultExportAgents(exportTargets), [exportTargets]);
-
+  const [loadedAgentsFor, setLoadedAgentsFor] = useState<string>();
   const [lastUsedExportAgents, setLastUsedExportAgents] = useState<string[] | null>(null);
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
+    setLoadedAgentsFor(undefined);
     api.getSettings(projectLastUsedAgentsKey(id))
       .then((raw) => {
         if (cancelled) return;
@@ -430,6 +428,9 @@ export function ProjectDetail() {
       })
       .catch(() => {
         if (!cancelled) setLastUsedExportAgents(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedAgentsFor(id);
       });
     return () => {
       cancelled = true;
@@ -446,24 +447,11 @@ export function ProjectDetail() {
     [id],
   );
 
-  const initialSheetAgents = useMemo(() => {
-    const availableKeys = new Set(enabledInstalledAgentKeys(exportTargets));
-    if (lastUsedExportAgents && lastUsedExportAgents.length > 0) {
-      const filtered = lastUsedExportAgents.filter((k) => availableKeys.has(k));
-      if (filtered.length > 0) return filtered;
-    }
-    return selectedExportAgents.filter((k) => availableKeys.has(k));
-  }, [exportTargets, lastUsedExportAgents, selectedExportAgents]);
-
-  const presetBarAgentKeys = useMemo(() => {
-    // The real targets load asynchronously; until they arrive `exportTargets`
-    // stands in with a claude_code-only singleton. Applying a preset off that
-    // stand-in would deploy to Claude Code alone — the exact failure #400
-    // reported — so keep the bar out of the DOM until the targets are real.
-    if (projectAgentTargets.length === 0) return [];
-    const availableKeys = new Set(enabledInstalledAgentKeys(exportTargets));
-    return selectedExportAgents.filter((key) => availableKeys.has(key));
-  }, [exportTargets, projectAgentTargets, selectedExportAgents]);
+  const agentsReady = loadedAgentsFor === id && exportTargets.length > 0;
+  const selectedAgents = useMemo(
+    () => projectExportAgents(exportTargets, lastUsedExportAgents, project?.workspace_type === "linked"),
+    [exportTargets, lastUsedExportAgents, project?.workspace_type],
+  );
 
   const enabledCount = groupedSkills.filter((s) => s.enabledCount > 0).length;
   const allTags = useMemo(() => {
@@ -1148,11 +1136,23 @@ export function ProjectDetail() {
         )}
 
         {/* Preset bar */}
-        {presets.length > 0 && presetBarAgentKeys.length > 0 && (
+        {presets.length > 0 && agentsReady && project?.workspace_type !== "linked" && (
+          <div className="flex items-center gap-2 text-[12px] text-muted">
+            {t("addFromLibrary.targetLabel")}
+            <ProjectAgentDots
+              targets={exportTargets}
+              assignedAgents={selectedAgents}
+              onToggle={(key, enabled) => handlePersistLastUsedAgents(
+                enabled ? [...selectedAgents, key] : selectedAgents.filter(agent => agent !== key)
+              )}
+            />
+          </div>
+        )}
+        {presets.length > 0 && agentsReady && selectedAgents.length > 0 && (
           <PresetBar
             presets={presets}
             managedSkills={managedSkills}
-            agentKeys={presetBarAgentKeys}
+            agentKeys={selectedAgents}
             statusMode="logical-skill"
             existsInWorkspace={presetSkillExistsInProject}
             onAddSkill={handleAddPresetSkillToProject}
@@ -1675,7 +1675,7 @@ export function ProjectDetail() {
         onApply={handleBatchEditTags}
       />
 
-      {id && (
+      {id && agentsReady && (
         <AddSkillsSheet
           open={showExportDialog}
           onClose={() => setShowExportDialog(false)}
@@ -1686,7 +1686,7 @@ export function ProjectDetail() {
             exportTargets,
             projectSkillDirNamesByAgent,
             projectCenterSkillIdsByAgent,
-            initialSelectedAgents: initialSheetAgents,
+            initialSelectedAgents: selectedAgents,
             onPersistLastUsed: handlePersistLastUsedAgents,
           }}
           managedSkills={managedSkills}
