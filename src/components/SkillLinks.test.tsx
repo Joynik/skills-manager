@@ -59,6 +59,18 @@ it("opens and copies original URLs after a rename and filters to one repository"
   expect(node.textContent).toBe("org/tools");
 });
 
+it("keeps both counters outside the open and copy buttons", async () => {
+  await render();
+  for (const value of ["12", "50"]) {
+    const badge = [...node.querySelectorAll("span")].find(el => el.textContent === value)!;
+    expect(badge.closest("button, a")).toBeNull();
+    expect(badge.previousElementSibling?.querySelector(".lucide-copy")).toBeTruthy();
+    await act(async () => badge.click());
+  }
+  expect(openUrl).not.toHaveBeenCalled();
+  expect(writeText).not.toHaveBeenCalled();
+});
+
 it("refreshes both metrics on reopen and marks old counts offline", async () => {
   await render();
   expect(node.textContent).toContain("12");
