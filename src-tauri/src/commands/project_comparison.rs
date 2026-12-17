@@ -35,6 +35,9 @@ pub(super) fn remember(store: &SkillStore, id: &str, source: &Path, target: &Pat
 pub struct Comparison {
     status: &'static str,
     reason: &'static str,
+    snapshot: String,
+    project_only_files: usize,
+    center_only_files: usize,
     project_files: usize,
     center_files: usize,
     project_version: Option<String>,
@@ -320,9 +323,21 @@ fn compare(
             }
         }
     }
+    let common_files = if preview {
+        let names: BTreeSet<_> = local.iter().map(|e| &e.relative_path).collect();
+        library
+            .iter()
+            .filter(|e| names.contains(&e.relative_path))
+            .count()
+    } else {
+        0
+    };
     Ok(Comparison {
         status,
         reason,
+        snapshot: format!("{a}:{b}"),
+        project_only_files: local.len() - common_files,
+        center_only_files: library.len() - common_files,
         project_files: local.len(),
         center_files: library.len(),
         project_version: p.version.map(|v| v.to_string()),
@@ -376,36 +391,139 @@ pub async fn compare_project_skill(
 ) -> Result<Comparison, AppError> {
     let store = store.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        ensure_safe_skill_relative_path(&skill_relative_path)?;
-        let record = get_project_record(&store, &project_id)?;
-        let skills = read_workspace_skills(&record, &agent_skill_configs(&store));
-        let skill = skills
-            .iter()
-            .find(|s| s.relative_path == skill_relative_path && s.agent == agent)
-            .ok_or_else(|| AppError::not_found("Missing project skill"))?;
-        let all = store.get_all_skills().map_err(AppError::db)?;
-        let center = find_best_center_match(skill, &all)
-            .filter(|m| m.id == center_id)
-            .ok_or_else(|| AppError::not_found("Library match changed"))?;
-        let library = library_dir(&center.central_path)?;
-        let (enabled, disabled) = resolve_agent_skills_roots(&store, &record, &agent)
-            .ok_or_else(|| AppError::not_found("Missing agent"))?;
-        let path = fs::canonicalize(&skill.path)?;
-        let library = fs::canonicalize(library)?;
-        let root = fs::canonicalize(crate::core::central_repo::skills_dir())?;
-        if library == root || !library.starts_with(&root) {
-            return Err(AppError::invalid_input("Skill outside library"));
+        let (skill, center) = checked_pair(
+            &store,
+            &project_id,
+            &skill_relative_path,
+            &agent,
+            &center_id,
+        )?;
+        compare(Some(&store), &skill, &center, true).map_err(AppError::io)
+    })
+    .await?
+}
+
+fn checked_pair(
+    store: &SkillStore,
+    project_id: &str,
+    skill_relative_path: &str,
+    agent: &str,
+    center_id: &str,
+) -> Result<(ProjectSkillInfo, SkillRecord), AppError> {
+    ensure_safe_skill_relative_path(skill_relative_path)?;
+    let record = get_project_record(store, project_id)?;
+    let skills = read_workspace_skills(&record, &agent_skill_configs(store));
+    let skill = skills
+        .iter()
+        .find(|s| s.relative_path == skill_relative_path && s.agent == agent)
+        .ok_or_else(|| AppError::not_found("Missing project skill"))?;
+    let all = store.get_all_skills().map_err(AppError::db)?;
+    let center = find_best_center_match(skill, &all)
+        .filter(|m| m.id == center_id)
+        .ok_or_else(|| AppError::not_found("Library match changed"))?;
+    let library = library_dir(&center.central_path)?;
+    let (enabled, disabled) = resolve_agent_skills_roots(store, &record, agent)
+        .ok_or_else(|| AppError::not_found("Missing agent"))?;
+    let path = fs::canonicalize(&skill.path)?;
+    let library = fs::canonicalize(library)?;
+    let root = fs::canonicalize(crate::core::central_repo::skills_dir())?;
+    if library == root || !library.starts_with(&root) {
+        return Err(AppError::invalid_input("Skill outside library"));
+    }
+    if path != library
+        && ![Some(enabled), disabled]
+            .into_iter()
+            .flatten()
+            .filter_map(|r| fs::canonicalize(r).ok())
+            .any(|r| path.starts_with(r))
+    {
+        return Err(AppError::invalid_input("Skill outside workspace"));
+    }
+
+    Ok((skill.clone(), center.clone()))
+}
+
+fn copy_main(source: &Path, destination: &Path) -> Result<(), AppError> {
+    use std::io::Write;
+    let src = source.join("SKILL.md");
+    let dst = destination.join("SKILL.md");
+    let meta = fs::symlink_metadata(&dst)?;
+    if !meta.is_file() || !fs::symlink_metadata(&src)?.is_file() {
+        return Err(AppError::invalid_input("Expected regular SKILL.md files"));
+    }
+    let mut tmp = tempfile::NamedTempFile::new_in(destination)?;
+    tmp.write_all(&fs::read(src)?)?;
+    tmp.as_file().set_permissions(meta.permissions())?;
+    tmp.persist(dst).map_err(|err| err.error)?;
+    Ok(())
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn replace_project_package(
+    store: State<'_, Arc<SkillStore>>,
+    project_id: String,
+    skill_relative_path: String,
+    agent: String,
+    center_id: String,
+    snapshot: String,
+    to_center: bool,
+    main_only: bool,
+) -> Result<(), AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _lock =
+            RepoLock::acquire_foreground("replace project package").map_err(AppError::io)?;
+        let (skill, center) = checked_pair(
+            &store,
+            &project_id,
+            &skill_relative_path,
+            &agent,
+            &center_id,
+        )?;
+        let current = compare(Some(&store), &skill, &center, false).map_err(AppError::io)?;
+        if current.snapshot != snapshot || !matches!(current.status, "package" | "instructions") {
+            return Err(AppError::invalid_input("Files changed. Compare again."));
         }
-        if path != library
-            && ![Some(enabled), disabled]
-                .into_iter()
-                .flatten()
-                .filter_map(|r| fs::canonicalize(r).ok())
-                .any(|r| path.starts_with(r))
+        let project = Path::new(&skill.path);
+        let library = Path::new(&center.central_path);
+        let real_project = fs::canonicalize(project)?;
+        let real_library = fs::canonicalize(library)?;
+        if project.is_symlink()
+            || library.is_symlink()
+            || real_project.starts_with(&real_library)
+            || real_library.starts_with(&real_project)
         {
-            return Err(AppError::invalid_input("Skill outside workspace"));
+            return Err(AppError::invalid_input("Cannot replace a linked package"));
         }
-        compare(Some(&store), skill, center, true).map_err(AppError::io)
+        if !main_only {
+            return if to_center {
+                import_project_skill_locked(&store, project_id, skill_relative_path, agent, true)
+                    .map(|_| ())
+            } else {
+                replace_project_copy(&store, &project_id, &skill_relative_path, &agent, true)
+            };
+        }
+        if to_center {
+            copy_main(project, library)?;
+            let hash = crate::core::content_hash::hash_directory(library).map_err(AppError::io)?;
+            let meta = crate::core::skill_metadata::parse_skill_md(library);
+            store
+                .update_skill_after_install(
+                    &center.id,
+                    &center.name,
+                    meta.description.as_deref(),
+                    center.source_revision.as_deref(),
+                    center.remote_revision.as_deref(),
+                    Some(&hash),
+                    "local_only",
+                )
+                .map_err(AppError::db)?;
+            sync_metadata::write_all_from_db_unlocked(&store).map_err(AppError::io)?;
+        } else {
+            copy_main(library, project)?;
+        }
+        Ok(())
     })
     .await?
 }
@@ -428,6 +546,39 @@ mod tests {
             project,
             sample_managed_skill(c.to_string_lossy().into(), None, 0),
         )
+    }
+
+    #[test]
+    fn main_only_preserves_extra_files_in_both_directions() {
+        let tmp = tempdir().unwrap();
+        let (p, c) = pair(tmp.path());
+        let project = Path::new(&p.path);
+        let library = Path::new(&c.central_path);
+        fs::write(library.join("extra"), "protected").unwrap();
+        fs::write(project.join("SKILL.md"), "local").unwrap();
+        let before = compare(None, &p, &c, true).unwrap();
+        assert_eq!(before.status, "package");
+        assert_eq!(before.center_only_files, 1);
+        copy_main(project, library).unwrap();
+        assert_eq!(
+            fs::read_to_string(library.join("SKILL.md")).unwrap(),
+            "local"
+        );
+        assert_eq!(
+            fs::read_to_string(library.join("extra")).unwrap(),
+            "protected"
+        );
+        assert_ne!(
+            compare(None, &p, &c, true).unwrap().snapshot,
+            before.snapshot
+        );
+        fs::write(library.join("SKILL.md"), "library").unwrap();
+        copy_main(library, project).unwrap();
+        assert!(!project.join("extra").exists());
+        assert_eq!(
+            fs::read_to_string(project.join("SKILL.md")).unwrap(),
+            "library"
+        );
     }
 
     #[test]

@@ -1,3 +1,4 @@
+import { PackageReplacementDialog } from "../components/PackageReplacementDialog";
 import { ProjectComparisonDialog } from "../components/ProjectComparisonDialog";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -135,6 +136,10 @@ function getGroupStatus(variants: ProjectSkill[]): ProjectSkill["sync_status"] {
 }
 
 // Batch changes require an unambiguous direction across all copies.
+function isPackage(skill: ProjectSkillGroup) {
+  return skill.variants.length === 1 && (skill.status === "package" || skill.status === "instructions");
+}
+
 function canPush(skill: ProjectSkillGroup) {
   return skill.variants.filter(v => v.sync_status !== "in_sync").length === 1
     && skill.variants.every(v => ["project_only", "project_newer", "project_changed", "in_sync"].includes(v.sync_status))
@@ -1272,8 +1277,8 @@ export function ProjectDetail() {
             const isUpdatingCenter = updatingCenterSkill === skillKey;
             const isUpdatingProject = updatingProjectSkill === skillKey;
             const isToggling = togglingSkill === skillKey;
-            const canUpdateCenter = canPush(skill) || (skill.status === "diverged" && skill.variants.length === 1);
-            const canUpdateProject = canPull(skill) || (skill.status === "diverged" && skill.variants.length === 1);
+            const canUpdateCenter = canPush(skill) || isPackage(skill) || (skill.status === "diverged" && skill.variants.length === 1);
+            const canUpdateProject = canPull(skill) || isPackage(skill) || (skill.status === "diverged" && skill.variants.length === 1);
             const statusMeta = getSyncStatusMeta(t, skill.status);
             const statusBadge = (
               <button type="button" disabled={isMultiSelect}
@@ -1594,8 +1599,19 @@ export function ProjectDetail() {
         <ProjectComparisonDialog projectId={id} name={comparison.name} variants={comparison.variants}
           initialStatus={comparison.status} onClose={() => setComparison(null)} />
       )}
-      {replacement && (
+      {replacement && id && isPackage(replacement.skill) ? (
+        <PackageReplacementDialog projectId={id} variant={replacement.skill.primaryVariant}
+          toCenter={replacement.center} onClose={() => setReplacement(null)}
+          onDone={async () => {
+            setReplacement(null);
+            toast.success(t(replacement.center ? "project.updateCenterSuccess" : "project.updateProjectSuccess",
+              { name: replacement.skill.name }));
+            await Promise.all([refreshManagedSkills(), loadSkills(), refreshPresets()]);
+          }}
+        />
+      ) : replacement && (
         <ConfirmDialog open tone="warning"
+          confirmLabel={t(replacement.center ? "project.updateCenter" : "project.updateProject")}
           title={t(replacement.center ? "project.updateCenter" : "project.updateProject")}
           message={t(replacement.center ? "comparison.push" : "comparison.pull", { name: replacement.skill.name })}
           onClose={() => setReplacement(null)}

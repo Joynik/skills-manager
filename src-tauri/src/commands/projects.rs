@@ -1154,6 +1154,16 @@ pub fn import_project_skill_to_center_internal(
     // before it could miss a same-named skill another writer just installed
     // and overwrite it without --force.
     let _lock = RepoLock::acquire_foreground("import project skill").map_err(AppError::io)?;
+    import_project_skill_locked(store, project_id, skill_relative_path, agent, force)
+}
+
+fn import_project_skill_locked(
+    store: &SkillStore,
+    project_id: String,
+    skill_relative_path: String,
+    agent: String,
+    force: bool,
+) -> Result<ProjectImportResult, AppError> {
     let (mut outcome, skill) =
         resolve_project_import(store, &project_id, &skill_relative_path, &agent)?;
     if let Some(refusal) = project_import_refusal(&outcome, force) {
@@ -1378,6 +1388,16 @@ fn update_project_skill_from_center_internal(
     skill_relative_path: &str,
     agent: &str,
 ) -> Result<(), AppError> {
+    replace_project_copy(store, project_id, skill_relative_path, agent, false)
+}
+
+fn replace_project_copy(
+    store: &SkillStore,
+    project_id: &str,
+    skill_relative_path: &str,
+    agent: &str,
+    confirmed_package: bool,
+) -> Result<(), AppError> {
     ensure_safe_skill_relative_path(skill_relative_path)?;
 
     let record = store
@@ -1398,8 +1418,10 @@ fn update_project_skill_from_center_internal(
 
     // Mirror the global-workspace protection (agent_workspace.rs): never
     // overwrite a project copy that has unsynced local edits (#225 review).
-    if matches!(comparison::status(Some(store), skill, Some(managed)).as_str(),
-        "project_newer" | "project_changed" | "instructions" | "package") {
+    let status = comparison::status(Some(store), skill, Some(managed));
+    if matches!(status.as_str(), "project_newer" | "project_changed")
+        || (!confirmed_package && matches!(status.as_str(), "instructions" | "package"))
+    {
         return Err(AppError::invalid_input(
             "Project skill is newer than the Skills Center version",
         ));
@@ -1427,7 +1449,7 @@ fn update_project_skill_from_center_internal(
     // UserConfirmed: this intentionally replaces an existing project copy
     // the user chose to update, and project deployments never create
     // `skill_targets` rows, so no record could vouch for it. The
-    // comparison guard above also excludes incompatible packages.
+    // comparison guard requires separate confirmation for different packages.
     sync_engine::sync_skill(
         &source,
         &target_path,
