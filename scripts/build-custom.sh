@@ -1,0 +1,21 @@
+#!/bin/sh
+# Run from the repository root. Use local branches only, never push.
+set -eu
+
+if [ "$(git branch --show-current)" != custom ] || [ -n "$(git status --porcelain)" ]; then
+  echo "Switch to custom with a clean working tree before building." >&2
+  exit 1
+fi
+
+for branch in fix/cyrillic-font feat/custom-descriptions feat/ru-localization; do
+  git merge --no-edit --no-ff "$branch"
+done
+
+npm run lint
+# Let jsdom provide localStorage instead of Node's file-backed implementation.
+if node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 25 ? 0 : 1)'; then
+  NODE_OPTIONS="${NODE_OPTIONS:-} --no-experimental-webstorage" npm test
+else
+  npm test
+fi
+npm run tauri:build -- --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
