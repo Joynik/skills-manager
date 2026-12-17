@@ -28,6 +28,7 @@ const DEPENDENCY_DIRS: &[&str] = &["node_modules", ".venv", "venv"];
 /// both [`hash_directory`] and the source-diff command operate on. Sharing
 /// this enumeration keeps the update badge and the diff from ever
 /// disagreeing about which files count.
+#[derive(Clone)]
 pub struct ContentEntry {
     /// Path relative to the scanned directory, in the same lossy form the
     /// hash consumes (keeps the hashed byte stream stable).
@@ -189,7 +190,7 @@ thread_local! {
 
 /// The byte stream of [`hash_entries`]. With `strict`, a file that cannot be
 /// read is an error instead of hashing as if it were empty.
-fn hash_entries_reading(entries: &[ContentEntry], strict: bool) -> Result<String> {
+pub(crate) fn hash_entries_reading(entries: &[ContentEntry], strict: bool) -> Result<String> {
     let mut hasher = Sha256::new();
     for entry in entries {
         hasher.update(entry.relative_path.as_bytes());

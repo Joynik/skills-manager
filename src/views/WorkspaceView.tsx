@@ -459,7 +459,7 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
         const priority: Record<ProjectSkill["sync_status"], number> = {
           project_only: 0,
           project_newer: 1,
-          diverged: 2,
+          diverged: 2, instructions: 2, package: 2, project_changed: 2, center_changed: 2,
           center_newer: 3,
           in_sync: 4,
         };

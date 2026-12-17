@@ -936,6 +936,44 @@
       "linux": "File Manager"
     }
   },
+  "comparison": {
+    "title": "Compare copies",
+    "open": "Compare project and library copies",
+    "center": "Library",
+    "project": "Project",
+    "stats": "Files: {{files}} · Version: {{version}}",
+    "refs": "Matching reference files: {{matched}} of {{total}}",
+    "direction": "Library → project. Added files exist only in the project. Removed files exist only in the library.",
+    "docs": "Instructions and references",
+    "all": "All files",
+    "noDiff": "No differences in this view.",
+    "failed": "Comparison unavailable. Refresh the project and try again.",
+    "unmatched": "No unique library match. There is no second copy to compare.",
+    "limit": "Showing the first {{amount}} changed files.",
+    "push": "Copy “{{name}}” into the library? This replaces the entire matching folder and may overwrite other agent copies.",
+    "pull": "Replace the project copies of “{{name}}” with the library folder? Local edits may be lost.",
+    "status": {
+      "project_only": "Project only",
+      "in_sync": "In sync",
+      "instructions": "Instructions match",
+      "package": "Different packages",
+      "project_newer": "Newer in project",
+      "center_newer": "Newer in library",
+      "project_changed": "Project changed",
+      "center_changed": "Library changed",
+      "diverged": "Different"
+    },
+    "reason": {
+      "equal": "All compared files match.",
+      "instructions": "The instructions and reference files match. The folders contain different files and are not interchangeable.",
+      "package": "The folders have different layouts. Comparing their dates cannot establish which release is newer.",
+      "baseline": "Only one side changed since the last verified sync. This does not establish the release version.",
+      "both": "Both sides changed since the last verified sync. Review the changes before replacing either copy.",
+      "git": "Both folders match commits in the same local Git history. Only a descendant commit counts as newer.",
+      "version": "Both instructions declare the same source and name. Versions are compared using semantic versioning.",
+      "unknown": "Content differs. No reliable version order is available. File dates do not determine the result."
+    }
+  },
   "project": {
     "title": "Project Skills",
     "path": "Project Path",

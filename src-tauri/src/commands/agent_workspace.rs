@@ -4,7 +4,7 @@ use std::sync::Arc;
 use tauri::State;
 
 use crate::commands::projects::{
-    classify_sync_status, ensure_dir_within_root, ensure_safe_skill_relative_path,
+    classify_agent_status as classify_sync_status, ensure_dir_within_root, ensure_safe_skill_relative_path,
     source_ref_matches_skill_path, ProjectSkillDocumentDto,
 };
 use crate::core::repo_lock::RepoLock;

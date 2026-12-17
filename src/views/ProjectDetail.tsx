@@ -1,3 +1,4 @@
+import { ProjectComparisonDialog } from "../components/ProjectComparisonDialog";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useNavigate } from "react-router-dom";
@@ -87,9 +88,18 @@ function getSyncStatusMeta(t: (key: string) => string, status: ProjectSkill["syn
         label: t("project.syncStatus.centerNewer"),
         className: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
       };
+    case "instructions":
+    case "package":
+    case "project_changed":
+    case "center_changed":
+      return {
+        label: t(`comparison.status.${status}`),
+        className: status === "instructions" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+          : "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+      };
     case "diverged":
       return {
-        label: t("project.syncStatus.diverged"),
+        label: t("comparison.status.diverged"),
         className: "bg-violet-500/10 text-violet-700 dark:text-violet-300",
       };
     default:
@@ -105,8 +115,10 @@ function getAssignedAgents(variants: ProjectSkill[]) {
 }
 
 function getGroupStatus(variants: ProjectSkill[]): ProjectSkill["sync_status"] {
+  const changed = new Set(variants.map(v => v.sync_status).filter(status => status !== "in_sync"));
+  if (changed.size > 1) return "diverged";
   const priority: ProjectSkill["sync_status"][] = [
-    "diverged",
+    "package", "instructions", "diverged", "project_changed", "center_changed",
     "project_newer",
     "center_newer",
     "project_only",
@@ -120,12 +132,27 @@ function getGroupStatus(variants: ProjectSkill[]): ProjectSkill["sync_status"] {
   return "project_only";
 }
 
+// Batch changes require an unambiguous direction across all copies.
+function canPush(skill: ProjectSkillGroup) {
+  return skill.variants.filter(v => v.sync_status !== "in_sync").length === 1
+    && skill.variants.every(v => ["project_only", "project_newer", "project_changed", "in_sync"].includes(v.sync_status))
+    && skill.status !== "in_sync";
+}
+
+function canPull(skill: ProjectSkillGroup) {
+  return skill.variants.every(v => ["center_newer", "center_changed", "in_sync"].includes(v.sync_status))
+    && skill.status !== "in_sync";
+}
+
 export function ProjectDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { label: revealLabel, reveal: revealProjectFolder } = useRevealProjectFolder();
   const { projects, presets, managedSkills, refreshManagedSkills, refreshPresets, refreshProjects } = useApp();
+  const [comparison, setComparison] = useState<ProjectSkillGroup | null>(null);
+  const [replacement, setReplacement] = useState<{ skill: ProjectSkillGroup; center: boolean } | null>(null);
+  useEffect(() => { setComparison(null); setReplacement(null); }, [id]);
   const [skills, setSkills] = useState<ProjectSkill[]>([]);
   const [projectAgentTargets, setProjectAgentTargets] = useState<ProjectAgentTarget[]>([]);
   const [loading, setLoading] = useState(true);
@@ -323,7 +350,7 @@ export function ProjectDetail() {
     isItemActive: (s) => s.enabledCount === s.totalCount,
     filterSignal: JSON.stringify([search, [...tagFilters].sort(), filterMode]),
     scopeSignal: id ?? "",
-    escapeEnabled: !batchTagDialogOpen && !batchDeleteConfirm,
+    escapeEnabled: !comparison && !replacement && !batchTagDialogOpen && !batchDeleteConfirm,
   });
 
   const exportTargets = useMemo(() => {
@@ -469,19 +496,11 @@ export function ProjectDetail() {
   // Counts, not booleans: the buttons must announce how many skills they will
   // actually touch, which is rarely the whole selection.
   const updatableCenterCount = useMemo(
-    () => selectedSkills.filter((skill) => (
-      skill.status === "project_only" ||
-      skill.status === "project_newer" ||
-      skill.status === "diverged"
-    )).length,
+    () => selectedSkills.filter(canPush).length,
     [selectedSkills]
   );
   const updatableProjectCount = useMemo(
-    () => selectedSkills.filter((skill) => (
-      skill.status === "project_newer" ||
-      skill.status === "center_newer" ||
-      skill.status === "diverged"
-    )).length,
+    () => selectedSkills.filter(canPull).length,
     [selectedSkills]
   );
   const togglableSelectedCount = useMemo(
@@ -527,19 +546,8 @@ export function ProjectDetail() {
 
   // Push one variant to the center, then realign the rest from it.
   //
-  // in_sync is the only status that proves a variant holds nothing of its own:
-  // it is a content-hash match. center_newer does NOT prove it —
-  // classify_sync_status reaches that status only after the hashes already
-  // differed, then picks a side by mtime — and project_only was never pushed at
-  // all. So any variant that is not in_sync may carry unique content.
-  //
-  // With more than one such variant there is no safe push. Writing the center
-  // rebuilds its directory and moves its mtime to now, so every other unproven
-  // variant re-reads as center_newer; the card then drops "update to center"
-  // (which needs project_only/project_newer/diverged) and offers only "update
-  // to project", which overwrites every variant — and the backend refuses only
-  // project_newer, so nothing stops it. Refuse and name the conflict instead,
-  // the way 1.34.0 answers a write that would destroy something.
+  // Only a full match permits automatic realignment. A matching instruction
+  // or a higher release number says nothing about unique files in a sibling.
   const pushSkillToCenterAndAlign = async (
     skill: ProjectSkillGroup
   ): Promise<{ alignFailed: number; conflicting: number }> => {
@@ -553,12 +561,7 @@ export function ProjectDetail() {
     const winner = unproven[0] ?? skill.primaryVariant;
     await api.updateProjectSkillToCenter(id, winner.relative_path, winner.agent);
 
-    // Every remaining variant is in_sync, so pulling the freshly written center
-    // over it discards nothing — and it keeps a multi-agent group from flipping
-    // to "center_newer" off the stale-but-clean siblings right after the user
-    // updated *to* center. Serially: two agents' skills roots can be symlinks
-    // onto one real directory, and each realign removes and rebuilds its
-    // target, so concurrent calls on one path make a call fail for no reason.
+    // Realign previously identical copies serially: agent roots may alias.
     let alignFailed = 0;
     for (const variant of skill.variants.filter((v) => v !== winner)) {
       try {
@@ -809,10 +812,7 @@ export function ProjectDetail() {
       let failed = 0;
       let conflicting = 0;
       for (const skill of selectedSkills) {
-        const canUpdateCenter =
-          skill.status === "project_only" ||
-          skill.status === "project_newer" ||
-          skill.status === "diverged";
+        const canUpdateCenter = canPush(skill);
         if (!canUpdateCenter) continue;
         try {
           const { alignFailed, conflicting: conflictingForSkill } =
@@ -854,10 +854,7 @@ export function ProjectDetail() {
       let updated = 0;
       let failed = 0;
       for (const skill of selectedSkills) {
-        const canUpdateProject =
-          skill.status === "project_newer" ||
-          skill.status === "center_newer" ||
-          skill.status === "diverged";
+        const canUpdateProject = canPull(skill);
         if (!canUpdateProject) continue;
         try {
           await Promise.all(
@@ -1267,15 +1264,17 @@ export function ProjectDetail() {
             const isUpdatingCenter = updatingCenterSkill === skillKey;
             const isUpdatingProject = updatingProjectSkill === skillKey;
             const isToggling = togglingSkill === skillKey;
-            const canUpdateCenter =
-              skill.status === "project_only" ||
-              skill.status === "project_newer" ||
-              skill.status === "diverged";
-            const canUpdateProject =
-              skill.status === "project_newer" ||
-              skill.status === "center_newer" ||
-              skill.status === "diverged";
+            const canUpdateCenter = canPush(skill) || (skill.status === "diverged" && skill.variants.length === 1);
+            const canUpdateProject = canPull(skill) || (skill.status === "diverged" && skill.variants.length === 1);
             const statusMeta = getSyncStatusMeta(t, skill.status);
+            const statusBadge = (
+              <button type="button" disabled={isMultiSelect}
+                title={t("comparison.open")}
+                onClick={event => { event.stopPropagation(); setComparison(skill); }}
+                className={cn("rounded-full px-2 py-0.5 text-[12px] font-medium hover:underline", statusMeta.className)}>
+                {statusMeta.label}
+              </button>
+            );
             const assignedAgents = getAssignedAgents(skill.variants);
 
             if (viewMode === "grid") {
@@ -1348,9 +1347,7 @@ export function ProjectDetail() {
 
                   <div className="mt-auto flex items-center justify-between gap-2 border-t border-border-faint px-3.5 py-2.5">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-medium", statusMeta.className)}>
-                        {statusMeta.label}
-                      </span>
+                      {statusBadge}
                       {skill.enabledCount === 0 && (
                         <span className="rounded-full bg-red-500/10 px-2 py-0.5 text-[12px] font-medium text-red-600 dark:text-red-300">
                           {t("project.disabled")}
@@ -1373,7 +1370,7 @@ export function ProjectDetail() {
                         />
                         {canUpdateCenter && (
                           <button
-                            onClick={(e) => { e.stopPropagation(); handleUpdateCenter(skill); }}
+                            onClick={(e) => { e.stopPropagation(); if (skill.status === "project_only") void handleUpdateCenter(skill); else setReplacement({ skill, center: true }); }}
                             disabled={isUpdatingCenter || isUpdatingProject}
                             className="rounded-md px-2 py-1 text-[13px] font-medium text-muted transition-colors outline-none hover:bg-surface-hover hover:text-secondary disabled:opacity-50"
                             title={t("project.updateCenter")}
@@ -1387,7 +1384,7 @@ export function ProjectDetail() {
                         )}
                         {canUpdateProject && (
                           <button
-                            onClick={(e) => { e.stopPropagation(); handleUpdateProject(skill); }}
+                            onClick={(e) => { e.stopPropagation(); setReplacement({ skill, center: false }); }}
                             disabled={isUpdatingCenter || isUpdatingProject}
                             className="rounded-md px-2 py-1 text-[13px] font-medium text-muted transition-colors outline-none hover:bg-surface-hover hover:text-secondary disabled:opacity-50"
                             title={
@@ -1490,9 +1487,7 @@ export function ProjectDetail() {
                 )}
 
                 <div className="flex shrink-0 items-center gap-2.5">
-                  <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-medium", statusMeta.className)}>
-                    {statusMeta.label}
-                  </span>
+                  {statusBadge}
                   {skill.enabledCount === 0 && (
                     <span className="rounded-full bg-red-500/10 px-2 py-0.5 text-[12px] font-medium text-red-600 dark:text-red-300">
                       {t("project.disabled")}
@@ -1527,7 +1522,7 @@ export function ProjectDetail() {
                     <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                       {canUpdateCenter && (
                         <button
-                          onClick={(e) => { e.stopPropagation(); handleUpdateCenter(skill); }}
+                          onClick={(e) => { e.stopPropagation(); if (skill.status === "project_only") void handleUpdateCenter(skill); else setReplacement({ skill, center: true }); }}
                           disabled={isUpdatingCenter || isUpdatingProject}
                           className="rounded-md p-0.5 text-muted transition-colors hover:bg-surface-hover hover:text-secondary disabled:opacity-50"
                           title={t("project.updateCenter")}
@@ -1541,7 +1536,7 @@ export function ProjectDetail() {
                       )}
                       {canUpdateProject && (
                         <button
-                          onClick={(e) => { e.stopPropagation(); handleUpdateProject(skill); }}
+                          onClick={(e) => { e.stopPropagation(); setReplacement({ skill, center: false }); }}
                           disabled={isUpdatingCenter || isUpdatingProject}
                           className="rounded-md p-0.5 text-muted transition-colors hover:bg-surface-hover hover:text-secondary disabled:opacity-50"
                           title={
@@ -1585,6 +1580,23 @@ export function ProjectDetail() {
             );
           })}
         </div>
+      )}
+
+      {comparison && id && (
+        <ProjectComparisonDialog projectId={id} name={comparison.name} variants={comparison.variants}
+          initialStatus={comparison.status} onClose={() => setComparison(null)} />
+      )}
+      {replacement && (
+        <ConfirmDialog open tone="warning"
+          title={t(replacement.center ? "project.updateCenter" : "project.updateProject")}
+          message={t(replacement.center ? "comparison.push" : "comparison.pull", { name: replacement.skill.name })}
+          onClose={() => setReplacement(null)}
+          onConfirm={async () => {
+            setReplacement(null);
+            if (replacement.center) await handleUpdateCenter(replacement.skill);
+            else await handleUpdateProject(replacement.skill);
+          }}
+        />
       )}
 
       {/* Skill Document Detail Panel */}
