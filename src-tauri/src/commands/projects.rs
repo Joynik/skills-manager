@@ -53,6 +53,7 @@ pub struct ProjectSkillDocumentDto {
 
 #[derive(Serialize, Clone)]
 pub struct ProjectAgentTargetDto {
+    pub display_key: String,
     pub key: String,
     pub display_name: String,
     pub enabled: bool,
@@ -61,37 +62,71 @@ pub struct ProjectAgentTargetDto {
 }
 
 fn agent_skill_configs(store: &SkillStore) -> Vec<project_scanner::AgentSkillConfig> {
-    let mut grouped: Vec<(String, Vec<(String, String)>)> = Vec::new();
-    for adapter in tool_adapters::all_tool_adapters(store) {
-        let project_dir = adapter.project_relative_skills_dir().to_string();
-        if project_dir.is_empty() {
+    project_directory_targets(store)
+        .into_iter()
+        .map(|(relative_skills_dir, target)| project_scanner::AgentSkillConfig {
+            key: target.key,
+            display_name: target.display_name,
+            relative_skills_dir,
+        })
+        .collect()
+}
+
+// The first adapter is the stable directory ID used by saved selections and
+// deployment plans. Only active readers should supply its label and icon.
+fn project_directory_targets(store: &SkillStore) -> Vec<(String, ProjectAgentTargetDto)> {
+    let disabled = tool_service::get_disabled_tools(store);
+    let adapters = tool_adapters::all_tool_adapters(store);
+    let mut grouped: Vec<(&str, Vec<&tool_adapters::ToolAdapter>)> = Vec::new();
+    for adapter in &adapters {
+        let dir = adapter.project_relative_skills_dir();
+        if dir.is_empty() {
             continue;
         }
-        if let Some((_, agents)) = grouped.iter_mut().find(|(dir, _)| *dir == project_dir) {
-            agents.push((adapter.key, adapter.display_name));
+        if let Some((_, readers)) = grouped.iter_mut().find(|(path, _)| *path == dir) {
+            readers.push(adapter);
         } else {
-            grouped.push((project_dir, vec![(adapter.key, adapter.display_name)]));
+            grouped.push((dir, vec![adapter]));
         }
     }
 
     grouped
         .into_iter()
-        .filter_map(|(relative_skills_dir, agents)| {
-            let (key, first_display_name) = agents.first()?.clone();
-            let display_name = if agents.len() == 1 {
-                first_display_name
+        .map(|(dir, readers)| {
+            let installed: Vec<_> = readers
+                .iter()
+                .copied()
+                .filter(|a| a.is_installed())
+                .collect();
+            let candidates = if installed.is_empty() {
+                &readers
             } else {
-                agents
-                    .into_iter()
-                    .map(|(_, display_name)| display_name)
-                    .collect::<Vec<_>>()
-                    .join(" / ")
+                &installed
             };
-            Some(project_scanner::AgentSkillConfig {
-                key,
-                display_name,
-                relative_skills_dir,
-            })
+            let enabled: Vec<_> = candidates
+                .iter()
+                .copied()
+                .filter(|a| !disabled.contains(&a.key))
+                .collect();
+            // Retain unavailable directories for scanning and removal.
+            let visible = if enabled.is_empty() {
+                candidates
+            } else {
+                &enabled
+            };
+            let target = ProjectAgentTargetDto {
+                key: readers[0].key.clone(),
+                display_key: visible[0].key.clone(),
+                display_name: visible
+                    .iter()
+                    .map(|a| a.display_name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" / "),
+                enabled: !enabled.is_empty(),
+                installed: !installed.is_empty(),
+                is_custom: visible[0].is_custom,
+            };
+            (dir.to_string(), target)
         })
         .collect()
 }
@@ -195,6 +230,7 @@ fn project_agent_targets_for_record(
 ) -> Vec<ProjectAgentTargetDto> {
     if rec.workspace_type == "linked" {
         return vec![ProjectAgentTargetDto {
+            display_key: linked_workspace_agent_key(rec),
             key: linked_workspace_agent_key(rec),
             display_name: linked_workspace_agent_name(rec),
             enabled: true,
@@ -203,49 +239,9 @@ fn project_agent_targets_for_record(
         }];
     }
 
-    let disabled_tools: std::collections::HashSet<String> = store
-        .get_setting("disabled_tools")
-        .ok()
-        .flatten()
-        .and_then(|value| serde_json::from_str::<Vec<String>>(&value).ok())
-        .unwrap_or_default()
+    project_directory_targets(store)
         .into_iter()
-        .collect();
-
-    let adapters = tool_adapters::all_tool_adapters(store);
-    agent_skill_configs(store)
-        .into_iter()
-        .map(|config| {
-            // One row stands for every agent that reads this project directory
-            // (Cline, Warp and GitLab Duo all read `.agents/skills`), under the
-            // key of whichever comes first. It is usable while any of them is
-            // installed and enabled, not only the one whose key it carries.
-            let sharing: Vec<_> = adapters
-                .iter()
-                .filter(|adapter| {
-                    adapter.project_relative_skills_dir() == config.relative_skills_dir
-                })
-                .collect();
-            let installed: Vec<bool> = sharing
-                .iter()
-                .map(|adapter| adapter.is_installed())
-                .collect();
-            let any_installed = installed.contains(&true);
-            // Count only the agents that are installed; with none installed the
-            // row is unavailable anyway and reports that first.
-            let enabled = sharing
-                .iter()
-                .zip(&installed)
-                .filter(|(_, installed)| **installed || !any_installed)
-                .any(|(adapter, _)| !disabled_tools.contains(&adapter.key));
-            ProjectAgentTargetDto {
-                enabled,
-                installed: any_installed,
-                is_custom: sharing.first().is_some_and(|adapter| adapter.is_custom),
-                key: config.key,
-                display_name: config.display_name,
-            }
-        })
+        .map(|(_, target)| target)
         .collect()
 }
 
@@ -2269,6 +2265,14 @@ mod tests {
             .filter(|adapter| adapter.project_relative_skills_dir() == ".agents/skills")
             .map(|adapter| adapter.key)
             .collect();
+        let others: Vec<_> = sharing.iter().filter(|key| key.as_str() != "warp").cloned().collect();
+        disable(&store, &others);
+        let row = shared_row(&store);
+        assert_eq!(row.key, key);
+        assert_eq!(row.display_key, "warp");
+        assert_eq!(row.display_name, "Warp");
+        let configs = super::agent_skill_configs(&store);
+        assert_eq!(configs.iter().find(|c| c.key == key).unwrap().display_name, "Warp");
         disable(&store, &sharing);
         assert!(!shared_row(&store).enabled, "nobody left to read it");
     }

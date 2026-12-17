@@ -503,7 +503,7 @@ function AddSkillsSheetBody({ onClose, target, managedSkills, onInstalled }: Pro
                     >
                       <span className="relative inline-flex">
                         <AgentIcon
-                          agentKey={tt.key}
+                          agentKey={tt.display_key ?? tt.key}
                           displayName={tt.display_name}
                           className={cn(
                             "h-5 w-5 rounded-full border-0 bg-transparent",
@@ -556,7 +556,7 @@ function AddSkillsSheetBody({ onClose, target, managedSkills, onInstalled }: Pro
                     className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-full border border-border-subtle bg-background py-1 pl-1 pr-2.5 text-[12px] font-medium text-muted opacity-55"
                   >
                     <AgentIcon
-                      agentKey={tt.key}
+                      agentKey={tt.display_key ?? tt.key}
                       displayName={tt.display_name}
                       className="h-5 w-5 rounded-full border-0 bg-transparent"
                     />

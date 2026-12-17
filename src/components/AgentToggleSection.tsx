@@ -7,6 +7,7 @@ import { AgentIcon } from "./AgentIcon";
 import { ToggleSwitch } from "./ToggleSwitch";
 
 export interface AgentToggleItem {
+  displayKey?: string;
   key: string;
   displayName: string;
   /** Intent: enabled for this agent in the viewed preset. */
@@ -136,7 +137,7 @@ function AgentToggleRow({
         )}
       />
       <AgentIcon
-        agentKey={item.key}
+        agentKey={item.displayKey ?? item.key}
         displayName={item.displayName}
         className={cn("h-[18px] w-[18px] shrink-0 rounded-[4px]", item.disabled && "opacity-55")}
       />

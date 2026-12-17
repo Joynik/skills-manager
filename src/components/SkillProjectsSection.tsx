@@ -271,7 +271,7 @@ export function SkillProjectsSection({ skill, projects, onChanged }: Props) {
                             <Loader2 className="h-3.5 w-3.5 animate-spin text-muted" />
                           ) : (
                             <AgentIcon
-                              agentKey={target.key}
+                              agentKey={target.display_key ?? target.key}
                               displayName={target.display_name}
                               className={cn(
                                 "h-[18px] w-[18px] rounded-[4px]",

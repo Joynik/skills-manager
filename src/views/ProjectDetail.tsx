@@ -1727,6 +1727,7 @@ function ProjectSkillDetailPanel({
     const variant = skill.variants.find((item) => item.agent === target.key);
     return {
       key: target.key,
+      displayKey: target.display_key,
       displayName: target.display_name,
       enabled: Boolean(variant),
       // A project variant is a folder on disk, so enabled already is the fact.
