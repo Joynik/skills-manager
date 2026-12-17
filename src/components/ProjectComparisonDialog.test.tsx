@@ -61,17 +61,18 @@ it("ignores stale responses after switching agents", async () => {
   expect(compareProjectSkill).toHaveBeenCalledTimes(1);
 });
 
-it.each([true, false])("requires an explicit package choice, mainOnly=%s", async mainOnly => {
+it.each([true, false])("requires confirmation for full replacement, toCenter=%s", async toCenter => {
   const onDone = vi.fn().mockResolvedValue(undefined);
-  const node = mount(<PackageReplacementDialog projectId="p" variant={skill} toCenter={mainOnly}
+  const node = mount(<PackageReplacementDialog projectId="p" variant={skill} toCenter={toCenter}
     onClose={vi.fn()} onDone={onDone} />);
   await act(async () => {});
   expect(node.textContent).toContain("comparison.loss");
   const button = Array.from(node.querySelectorAll("button")).find(b =>
-    b.textContent === (mainOnly ? "comparison.mainOnly" : "comparison.replaceAll")
+    b.textContent === "comparison.replaceAll"
   );
+  expect(node.querySelectorAll("button")).toHaveLength(2);
   expect(onDone).not.toHaveBeenCalled();
   await act(async () => button!.click());
-  expect(replaceProjectPackage).toHaveBeenLastCalledWith("p", skill, "a:b", mainOnly, mainOnly);
+  expect(replaceProjectPackage).toHaveBeenLastCalledWith("p", skill, "a:b", toCenter);
   expect(onDone).toHaveBeenCalledOnce();
 });

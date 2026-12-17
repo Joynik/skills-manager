@@ -893,10 +893,10 @@ export interface ProjectComparison {
 }
 
 export const replaceProjectPackage = (
-  projectId: string, skill: ProjectSkill, snapshot: string, toCenter: boolean, mainOnly: boolean,
+  projectId: string, skill: ProjectSkill, snapshot: string, toCenter: boolean,
 ) => invoke<void>("replace_project_package", {
   projectId, agent: skill.agent, skillRelativePath: skill.relative_path,
-  centerId: skill.center_skill_id, snapshot, toCenter, mainOnly,
+  centerId: skill.center_skill_id, snapshot, toCenter,
 });
 
 export const compareProjectSkill = (projectId: string, skill: ProjectSkill) =>

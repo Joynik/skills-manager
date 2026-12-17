@@ -3538,6 +3538,46 @@ mod project_plan_tests {
     }
 
     #[test]
+    fn confirmed_package_replaces_the_whole_folder_in_both_directions() {
+        for to_center in [true, false] {
+            let fx = fixture(&["claude_code"]);
+            fx.store.set_setting("sync_mode", "copy").unwrap();
+            let demo = library_skill(&fx, "s-demo", "demo", "# Library");
+            let library = Path::new(&demo.central_path);
+            let project = fx.repo.join(".claude/skills/demo");
+            write_skill(&project, "demo", "# Project");
+            fs::create_dir_all(library.join("resources")).unwrap();
+            fs::write(library.join("resources/old.md"), "only in library").unwrap();
+            fs::write(library.join("README.md"), "library notes").unwrap();
+            fs::write(project.join("project.txt"), "only in project").unwrap();
+
+            let (source, destination) = if to_center {
+                (project.as_path(), library)
+            } else {
+                (library, project.as_path())
+            };
+            let expected = content_hash::hash_directory(source).unwrap();
+            if to_center {
+                import_project_skill_to_center_internal(
+                    &fx.store, fx.project_id.clone(), "demo".into(), "claude_code".into(), true,
+                ).unwrap();
+                assert!(!destination.join("resources").exists());
+                assert!(!destination.join("README.md").exists());
+                assert!(destination.join("project.txt").is_file());
+            } else {
+                assert!(update_project_skill_from_center_internal(
+                    &fx.store, &fx.project_id, "demo", "claude_code",
+                ).is_err());
+                replace_project_copy(&fx.store, &fx.project_id, "demo", "claude_code", true).unwrap();
+                assert!(!destination.join("project.txt").exists());
+                assert!(destination.join("resources/old.md").is_file());
+            }
+            assert_eq!(content_hash::hash_directory(destination).unwrap(), expected);
+            assert_eq!(content_hash::hash_directory(source).unwrap(), expected);
+        }
+    }
+
+    #[test]
     fn import_needs_force_to_overwrite_a_differing_library_copy() {
         let fx = fixture(&["claude_code"]);
         fx.store.set_setting("sync_mode", "copy").unwrap();

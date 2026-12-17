@@ -29,11 +29,11 @@ export function PackageReplacementDialog({ projectId, variant, toCenter, onClose
     return () => { active = false; element.close(); };
   }, [projectId, variant]);
 
-  const apply = async (mainOnly: boolean) => {
+  const apply = async () => {
     if (!data || pending) return;
     setPending(true);
     try {
-      await replaceProjectPackage(projectId, variant, data.snapshot, toCenter, mainOnly);
+      await replaceProjectPackage(projectId, variant, data.snapshot, toCenter);
       await onDone();
     } catch (e) {
       setError(getErrorMessage(e, t("common.error")));
@@ -56,15 +56,13 @@ export function PackageReplacementDialog({ projectId, variant, toCenter, onClose
           <p className="text-amber-700 dark:text-amber-400">{t("comparison.loss", {
             files: toCenter ? data.center_only_files : data.project_only_files,
           })}</p>
-          <p>{t("comparison.mainHint")}</p>
         </>
       )}
       <div className="flex flex-wrap justify-end gap-2">
         <button className="app-button-secondary" disabled={pending} onClick={onClose}>{t("common.cancel")}</button>
         {data && !error && <>
-          <button className="app-button-secondary" disabled={pending} onClick={() => void apply(true)}>{t("comparison.mainOnly")}</button>
           <button className="rounded-lg bg-red-600 px-3 py-1.5 text-white hover:bg-red-500 disabled:opacity-50"
-            disabled={pending} onClick={() => void apply(false)}>{t("comparison.replaceAll")}</button>
+            disabled={pending} onClick={() => void apply()}>{t("comparison.replaceAll")}</button>
         </>}
       </div>
     </dialog>
