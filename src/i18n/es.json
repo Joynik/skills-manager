@@ -2,6 +2,14 @@
   "app": {
     "name": "Skills Manager"
   },
+  "librarySort": {
+    "label": "Ordenar habilidades",
+    "nameAsc": "Nombre (A–Z)",
+    "nameDesc": "Nombre (Z–A)",
+    "added": "Añadidas recientemente",
+    "updated": "Actualizadas recientemente",
+    "preset": "Orden del preajuste"
+  },
   "sidebar": {
     "dashboard": "Panel",
     "mySkills": "Biblioteca",

@@ -51,9 +51,49 @@ async function key(element: HTMLElement, code: string) {
   });
 }
 
+function changeSort(node: HTMLElement, mode: string) {
+  const select = node.querySelector<HTMLSelectElement>('[aria-label="librarySort.label"]')!;
+  act(() => {
+    select.value = mode;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+it("sorts by name independently of the preset, switches modes and remembers the choice", async () => {
+  const original = app.managedSkills;
+  app.managedSkills = [
+    { ...skills[1], created_at: 20, updated_at: 10 },
+    { ...skills[0], preset_ids: [], created_at: 10, updated_at: 20 },
+  ];
+  try {
+    const node = await render("list");
+    const first = () => node.querySelector('[aria-label="mySkills.moreActions"]')?.closest(".app-panel")?.textContent;
+    expect(first()).toContain("alpha");
+    expect(node.querySelector('[title="mySkills.dragToReorder"]')).toBeNull();
+    changeSort(node, "preset");
+    await act(async () => {});
+    expect(first()).toContain("beta");
+    changeSort(node, "nameAsc");
+    expect(first()).toContain("alpha");
+    changeSort(node, "added");
+    expect(first()).toContain("beta");
+    changeSort(node, "updated");
+    expect(first()).toContain("alpha");
+    changeSort(node, "nameDesc");
+    expect(first()).toContain("beta");
+    cleanup();
+    const reopened = mount(<MySkills />);
+    await act(async () => {});
+    expect(reopened.querySelector<HTMLSelectElement>('[aria-label="librarySort.label"]')?.value).toBe("nameDesc");
+  } finally {
+    app.managedSkills = original;
+  }
+});
+
 describe.each(["grid", "list"] as const)("MySkills %s accessibility", (mode) => {
   it("keeps update and more buttons outside the sortable button role", async () => {
     const node = await render(mode);
+    changeSort(node, "preset");
     const handles = node.querySelectorAll<HTMLElement>('[title="mySkills.dragToReorder"]');
     expect(handles).toHaveLength(2);
     for (const handle of handles) {
@@ -87,6 +127,7 @@ describe.each(["grid", "list"] as const)("MySkills %s accessibility", (mode) => 
 
   it("sorts with Space, ArrowDown, Space from the focused handle", async () => {
     const node = await render(mode);
+    changeSort(node, "preset");
     const handles = node.querySelectorAll<HTMLElement>('[title="mySkills.dragToReorder"]');
     const wrappers = Array.from(handles, (h) => h.closest(".app-panel")!.parentElement!);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {

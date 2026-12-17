@@ -32,7 +32,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { cn } from "../utils";
 import { useApp } from "../context/AppContext";
-import { useSkillViewMode } from "../hooks/useSkillViewMode";
+import { librarySortModes, useSkillViewMode } from "../hooks/useSkillViewMode";
 import { useMultiSelect } from "../hooks/useMultiSelect";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { TagRenameDialog } from "../components/TagRenameDialog";
@@ -150,7 +150,7 @@ function centralDirName(skill: ManagedSkill) {
 }
 
 export function MySkills() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const {
     viewedPreset,
@@ -166,7 +166,7 @@ export function MySkills() {
     projects,
     refreshProjects,
   } = useApp();
-  const [viewMode, setViewMode, groupBySource, setGroupBySource] = useSkillViewMode();
+  const [viewMode, setViewMode, groupBySource, setGroupBySource, sort, setSort] = useSkillViewMode();
   // Grouping is a view preference, so it persists; which groups are open is
   // session state, because a group the user expanded once is not a statement
   // about the next launch.
@@ -213,14 +213,15 @@ export function MySkills() {
 
   const viewedPresetName = viewedPreset?.name || t("mySkills.currentPresetFallback");
 
-  // Fetch sort order whenever active preset changes
   useEffect(() => {
-    if (!viewedPreset) {
-      setPresetSkillOrder([]);
-      return;
-    }
-    api.getPresetSkillOrder(viewedPreset.id).then(setPresetSkillOrder).catch(() => {});
-  }, [viewedPreset, skills]);
+    if (!viewedPreset || sort !== "preset") return;
+    let current = true;
+    setPresetSkillOrder([]);
+    api.getPresetSkillOrder(viewedPreset.id).then(ids => {
+      if (current) setPresetSkillOrder(ids);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [viewedPreset, skills, sort]);
 
   // Skills with an unresolved sync conflict get a "needs attention" badge
   // that jumps to the Backup page (merge-engine design §4 UI).
@@ -352,21 +353,21 @@ export function MySkills() {
       return true;
     });
 
-    // Always sort enabled skills first; within enabled group, use custom sort order
-    if (viewedPreset) {
-      result.sort((a, b) => {
-        const aEnabled = a.preset_ids.includes(viewedPreset.id) ? 0 : 1;
-        const bEnabled = b.preset_ids.includes(viewedPreset.id) ? 0 : 1;
-        if (aEnabled !== bEnabled) return aEnabled - bEnabled;
-        // Within same group, use preset sort order
-        const aOrder = presetSkillOrder.indexOf(a.id);
-        const bOrder = presetSkillOrder.indexOf(b.id);
-        if (aOrder !== -1 && bOrder !== -1) return aOrder - bOrder;
-        if (aOrder !== -1) return -1;
-        if (bOrder !== -1) return 1;
-        return a.name.localeCompare(b.name);
-      });
-    }
+    const collator = new Intl.Collator(i18n?.language, { numeric: true, sensitivity: "accent" });
+    const preset = sort === "preset" ? viewedPreset : null;
+    const rank = new Map(presetSkillOrder.map((id, index) => [id, index]));
+    result.sort((a, b) => {
+      if (preset) {
+        const membership = Number(b.preset_ids.includes(preset.id)) - Number(a.preset_ids.includes(preset.id));
+        if (membership) return membership;
+        const order = (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size);
+        if (order) return order;
+      }
+      if (sort === "added" && a.created_at !== b.created_at) return b.created_at - a.created_at;
+      if (sort === "updated" && a.updated_at !== b.updated_at) return b.updated_at - a.updated_at;
+      const name = collator.compare(skillDisplayNames.get(a.id) || a.name, skillDisplayNames.get(b.id) || b.name);
+      return sort === "nameDesc" ? -name : name;
+    });
 
     // Candidates, and the grouping to reuse below, come from the result
     // *before* the source selection is applied. Otherwise picking a source
@@ -384,7 +385,7 @@ export function MySkills() {
       sourceOptions: candidates,
       preSelectionSourceGroups: groups,
     };
-  }, [skills, skillDisplayNames, normalizedQuery, channelFilters, tagFilters, sourceSelection, filterMode, viewedPreset, presetSkillOrder]);
+  }, [skills, skillDisplayNames, normalizedQuery, channelFilters, tagFilters, sourceSelection, filterMode, viewedPreset, presetSkillOrder, sort, i18n?.language]);
 
   // Without a source selection the groups from above already describe
   // `filtered`; only a narrowing selection forces a rebuild. That rebuild must
@@ -495,7 +496,7 @@ export function MySkills() {
 
   // Grouped order is source order, not the preset's order, so dragging would
   // move a skill to a position the user cannot see.
-  const canDrag = !!viewedPreset && !groupBySource;
+  const canDrag = sort === "preset" && !!viewedPreset && !groupBySource;
 
   const refreshGitStatus = useCallback(async () => {
     try {
@@ -1396,6 +1397,22 @@ export function MySkills() {
       </div>
 
       <div className="flex flex-wrap items-center gap-1 px-1 -mt-2 -mb-3">
+        <select
+          aria-label={t("librarySort.label")}
+          title={t("librarySort.label")}
+          value={sort}
+          onChange={event => {
+            const mode = librarySortModes.find(value => value === event.target.value);
+            if (mode) setSort(mode);
+          }}
+          className="mr-1 cursor-pointer rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[13px] text-secondary focus-visible:ring-2 focus-visible:ring-border"
+        >
+          {librarySortModes.map(mode => (
+            <option key={mode} value={mode} disabled={mode === "preset" && !viewedPreset}>
+              {t(`librarySort.${mode}`)}
+            </option>
+          ))}
+        </select>
         <ChannelPills
           channels={channels}
           selected={channelFilters}

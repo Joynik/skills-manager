@@ -2,6 +2,14 @@
   "app": {
     "name": "Skills Manager"
   },
+  "librarySort": {
+    "label": "Sort skills",
+    "nameAsc": "Name (A–Z)",
+    "nameDesc": "Name (Z–A)",
+    "added": "Recently added",
+    "updated": "Recently updated",
+    "preset": "Preset order"
+  },
   "sidebar": {
     "dashboard": "Dashboard",
     "mySkills": "Library",

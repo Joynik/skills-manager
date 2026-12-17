@@ -2,6 +2,14 @@
   "app": {
     "name": "Skills Manager"
   },
+  "librarySort": {
+    "label": "스킬 정렬",
+    "nameAsc": "이름 오름차순",
+    "nameDesc": "이름 내림차순",
+    "added": "최근 추가순",
+    "updated": "최근 업데이트순",
+    "preset": "프리셋 순서"
+  },
   "sidebar": {
     "dashboard": "대시보드",
     "mySkills": "라이브러리",
