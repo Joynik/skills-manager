@@ -88,15 +88,10 @@ function LinksSection({ links, name }: { links: Links; name: string }) {
     return (
       <div className="flex items-center gap-1">
         <button type="button" title={url} onClick={() => openUrl(url).catch(error)}
-          className="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-[13px] text-accent-light hover:underline">
+          className="inline-flex items-center gap-1.5 py-1 text-[13px] text-accent-light hover:underline">
           {isGit ? <Github className="h-4 w-4" /> :
             <img src="https://skills.sh/favicon.ico" alt="" className="h-4 w-4 rounded-md" />}
           {service}
-          <span className="ml-auto" />
-          {count != null && <span title={stale ? t("skillLinks.previous", { metric }) : metric} aria-label={stale ? t("skillLinks.previous", { metric }) : metric}
-            className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-background px-1.5 text-[12px] text-muted">
-            <Metric className="h-3 w-3" />{stale && "≈"}{compactCount(count)}
-          </span>}
           <ArrowUpRight className="h-3.5 w-3.5" />
         </button>
         <button type="button" title={copy} aria-label={copy}
@@ -104,6 +99,10 @@ function LinksSection({ links, name }: { links: Links; name: string }) {
           onClick={() => writeText(url).then(() => toast.success(t("skillLinks.copied"))).catch(error)}>
           <Copy className="h-3.5 w-3.5" />
         </button>
+        {count != null && <span title={stale ? t("skillLinks.previous", { metric }) : metric} aria-label={stale ? t("skillLinks.previous", { metric }) : metric}
+          className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border border-border-subtle bg-background px-1.5 text-[12px] text-muted">
+          <Metric className="h-3 w-3" />{stale && "≈"}{compactCount(count)}
+        </span>}
       </div>
     );
   };
