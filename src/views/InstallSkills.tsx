@@ -1,3 +1,4 @@
+import { catalogUrl, compactCount, fromSource } from "../lib/skillLinks";
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo, useDeferredValue } from "react";
 import {
   DownloadCloud,
@@ -53,7 +54,18 @@ export function InstallSkills() {
   const [activeTab, setActiveTab] = useState<"market" | "local" | "git">("market");
   const [marketTab, setMarketTab] = useState<"hot" | "trending" | "alltime">("alltime");
   const [marketQuery, setMarketQuery] = useState("");
-  const [marketSourceFilter, setMarketSourceFilter] = useState("all");
+  const linkedSource = searchParams.get("source") || "";
+  const [selectedSource, selectSource] = useState("all");
+  const marketSourceFilter = linkedSource || selectedSource;
+  const setMarketSourceFilter = (source: string) => {
+    if (source === linkedSource) return;
+    setMarketPage(1);
+    if (linkedSource) {
+      setSearchParams({ tab: "market" }, { replace: true });
+      setMarketSearchLimit(MARKET_SEARCH_STEP);
+    }
+    selectSource(source);
+  };
   const [marketSkills, setMarketSkills] = useState<SkillsShSkill[]>([]);
   const [marketPage, setMarketPage] = useState(1);
   const [marketSearchLimit, setMarketSearchLimit] = useState(MARKET_SEARCH_STEP);
@@ -191,6 +203,7 @@ export function InstallSkills() {
 
   const switchTab = (tab: "market" | "local" | "git") => {
     setActiveTab(tab);
+    selectSource("all");
     setSearchParams({ tab });
   };
 
@@ -233,7 +246,7 @@ export function InstallSkills() {
   useEffect(() => {
     if (activeTab !== "market") return;
 
-    const query = debouncedMarketQuery.trim();
+    const query = linkedSource || debouncedMarketQuery.trim();
     const loadingMore =
       query.length > 0 &&
       marketSkillsLengthRef.current > 0 &&
@@ -273,9 +286,6 @@ export function InstallSkills() {
           marketSearchCacheRef.current.set(cacheKey, { timestamp: Date.now(), data: result });
           pruneMarketSearchCache();
         }
-        if (!loadingMore) {
-          setMarketSourceFilter("all");
-        }
       })
       .catch((e) => {
         if (stale) return;
@@ -291,7 +301,7 @@ export function InstallSkills() {
       });
 
     return () => { stale = true; };
-  }, [activeTab, debouncedMarketQuery, marketReloadKey, marketSearchLimit, marketTab, pruneMarketSearchCache, t]);
+  }, [activeTab, linkedSource, debouncedMarketQuery, marketReloadKey, marketSearchLimit, marketTab, pruneMarketSearchCache, t]);
 
   useEffect(() => {
     if (activeTab === "local" && !scanResult && !scanLoading) {
@@ -612,8 +622,8 @@ export function InstallSkills() {
   const scanGroups = scanResult?.groups ?? [];
   const pendingGroups = scanGroups.filter((group) => !group.imported);
   const sourceOptions = useMemo(
-    () => Array.from(new Set(marketSkills.map((skill) => skill.source))),
-    [marketSkills]
+    () => linkedSource ? [linkedSource] : Array.from(new Set(marketSkills.map((skill) => skill.source))),
+    [marketSkills, linkedSource]
   );
 
   // Measure how many source pills can fit in one row; reserve room for All + More.
@@ -673,7 +683,7 @@ export function InstallSkills() {
   const filteredMarketSkills = useMemo(() => {
     const filtered = marketSourceFilter === "all"
       ? marketSkills
-      : marketSkills.filter((skill) => skill.source === marketSourceFilter);
+      : fromSource(marketSkills, marketSourceFilter);
     if (debouncedMarketQuery.trim().length > 0) {
       return [...filtered].sort((a, b) => b.installs - a.installs);
     }
@@ -695,7 +705,7 @@ export function InstallSkills() {
     if (page === 1 || page === totalMarketPages) return true;
     return Math.abs(page - currentMarketPage) <= 1;
   });
-  const hasMarketQuery = debouncedMarketQuery.trim().length > 0;
+  const hasMarketQuery = !!linkedSource || debouncedMarketQuery.trim().length > 0;
   const canLoadMoreSearch = hasMarketQuery && marketSkills.length >= marketSearchLimit;
   const isLoadingMoreSearch = hasMarketQuery && marketLoadingMore;
   const overflowSources = sourceOptions.slice(visibleSourceCount);
@@ -774,7 +784,7 @@ export function InstallSkills() {
                         return (
                           <button
                             key={tab.id}
-                            onClick={() => setMarketTab(tab.id)}
+                            onClick={() => { setMarketTab(tab.id); setMarketSourceFilter("all"); }}
                             className={cn(
                               "app-segmented-button flex items-center gap-1.5",
                               isActive && "app-segmented-button-active"
@@ -792,8 +802,9 @@ export function InstallSkills() {
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
                     <input
                       type="text"
-                      value={marketQuery}
+                      value={linkedSource || marketQuery}
                       onChange={(event) => {
+                        setMarketSourceFilter("all");
                         setMarketQuery(event.target.value);
                         setMarketSearchLimit(MARKET_SEARCH_STEP);
                       }}
@@ -1056,11 +1067,7 @@ export function InstallSkills() {
 
                           <div className="flex shrink-0 items-center gap-1">
                             <button
-                              onClick={() => openUrl(
-                                skill.source.includes("/")
-                                  ? `https://skills.sh/${skill.source}/${skill.skill_id}`
-                                  : `https://skills.sh/site/${skill.source}/${skill.skill_id}`
-                              )}
+                              onClick={() => openUrl(catalogUrl(skill.source, skill.skill_id))}
                               className="rounded-md p-1 text-muted transition-colors hover:bg-surface-hover hover:text-secondary"
                               title={t("install.viewOnWeb")}
                             >
@@ -1116,11 +1123,7 @@ export function InstallSkills() {
                           {marketTab === "alltime" && skill.installs > 0 && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-background px-1.5 py-0.5 text-[13px] leading-4 text-muted">
                               <DownloadCloud className="h-3 w-3" />
-                              {skill.installs >= 1_000_000
-                                ? `${(skill.installs / 1_000_000).toFixed(1)}M`
-                                : skill.installs >= 1_000
-                                  ? `${(skill.installs / 1_000).toFixed(1)}K`
-                                  : skill.installs}
+                              {compactCount(skill.installs)}
                             </span>
                           )}
                           {isInstalled ? (

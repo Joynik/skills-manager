@@ -81,6 +81,7 @@ let onToggleTool: Mock<(tool: string, enabled: boolean) => void>;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
   vi.clearAllMocks();
   container = document.createElement("div");
   document.body.append(container);

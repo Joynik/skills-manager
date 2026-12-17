@@ -1,3 +1,4 @@
+import { SkillLinks } from "./SkillLinks";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -437,6 +438,8 @@ function SkillDetailPanelContent({
           <SkillProjectsSection skill={skill} projects={projects} onChanged={onProjectsChanged} />
         </section>
       )}
+
+      <SkillLinks skill={skill} />
 
       <section className="px-5 py-4">
         <h3 className="app-section-title">{t("mySkills.detail.source")}</h3>
