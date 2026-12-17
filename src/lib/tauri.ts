@@ -866,6 +866,9 @@ export const getProjectSkills = (projectId: string) =>
 type ComparisonDiff = Pick<SkillSourceDiff, "entries" | "truncated">;
 
 export interface ProjectComparison {
+  snapshot: string;
+  center_only_files: number;
+  project_only_files: number;
   status: ProjectSkill["sync_status"];
   reason: "equal" | "instructions" | "package" | "version" | "git" | "baseline" | "both" | "unknown";
   project_files: number;
@@ -878,6 +881,13 @@ export interface ProjectComparison {
   diff: ComparisonDiff;
   instructions_diff: ComparisonDiff | null;
 }
+
+export const replaceProjectPackage = (
+  projectId: string, skill: ProjectSkill, snapshot: string, toCenter: boolean, mainOnly: boolean,
+) => invoke<void>("replace_project_package", {
+  projectId, agent: skill.agent, skillRelativePath: skill.relative_path,
+  centerId: skill.center_skill_id, snapshot, toCenter, mainOnly,
+});
 
 export const compareProjectSkill = (projectId: string, skill: ProjectSkill) =>
   invoke<ProjectComparison>("compare_project_skill", {
